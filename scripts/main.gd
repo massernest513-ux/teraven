@@ -61,22 +61,32 @@ var contract_reward := 40
 
 var selected_message := "Добро пожаловать в Терравен. Исследуй долину."
 var audio_player: AudioStreamPlayer
+var menu_mode := "title"
+var menu_return_to := "title"
+var menu_selection := 0
+var has_save := false
+var title_texture: Texture2D
+var trees: Array = []
 
 
 func _ready() -> void:
 	audio_player = AudioStreamPlayer.new()
 	audio_player.volume_db = -5.0
 	add_child(audio_player)
-
-	if not load_game():
+	title_texture = load("res://assets/teraven_splash.svg") as Texture2D
+	has_save = load_game()
+	if not has_save:
 		generate_world()
 		start_contract()
-		save_game()
+	menu_mode = "title"
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	animation_time += delta
+	if menu_mode != "game":
+		queue_redraw()
+		return
 	day_clock += delta
 	if day_clock >= 90.0:
 		day_clock -= 90.0
@@ -122,6 +132,7 @@ func generate_world(forced_seed: int = -1) -> void:
 
 	terrain.clear()
 	grass_marks.clear()
+	trees.clear()
 	resources.clear()
 	settlements.clear()
 	anomalies.clear()
@@ -143,6 +154,7 @@ func generate_world(forced_seed: int = -1) -> void:
 	_generate_settlements()
 	_generate_resources()
 	_generate_anomalies()
+	_generate_decorations()
 	player_pos = Vector2(640.0, 390.0)
 	if near_mountain(player_pos):
 		player_pos = random_land_position()
@@ -263,6 +275,23 @@ func _generate_anomalies() -> void:
 			"discovered": false
 		})
 		made += 1
+
+
+func _generate_decorations() -> void:
+	for i in range(150):
+		var p := random_land_position()
+		var too_close := false
+		for town in settlements:
+			if p.distance_to(town["pos"]) < 68.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		trees.append({
+			"pos": p,
+			"scale": rng.randf_range(0.65, 1.35),
+			"shade": rng.randf_range(0.0, 1.0)
+		})
 
 
 func random_land_position(town_spacing: float = 0.0) -> Vector2:
@@ -422,6 +451,33 @@ func upgrade_tool() -> void:
 	queue_redraw()
 
 
+func talk_to_villager() -> void:
+	var nearest: Dictionary = {}
+	var nearest_distance := 100000.0
+	for town in settlements:
+		var distance: float = player_pos.distance_to(town["pos"])
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = town
+	if nearest.is_empty() or nearest_distance > 78.0:
+		selected_message = "Подойди к жителям поселения и нажми C, чтобы поговорить."
+		return
+	var people: Array = nearest["people"]
+	var person: Dictionary = people[rng.randi_range(0, people.size() - 1)]
+	var lines := [
+		"Говорят, старые кристаллы светятся перед сменой погоды.",
+		"На востоке мы нашли следы древней дороги.",
+		"Торговцы платят больше за нефть после заката.",
+		"Не забывай исследовать аномалии. Они хранят историю долины.",
+		"Улучшенный бур экономит время и силы."
+	]
+	selected_message = "%s из %s: «%s»" % [
+		person["name"], nearest["name"], lines[rng.randi_range(0, lines.size() - 1)]
+	]
+	play_tone(520.0, 0.12)
+	queue_redraw()
+
+
 func _near_settlement() -> bool:
 	for town in settlements:
 		if player_pos.distance_to(town["pos"]) < 72.0:
@@ -477,6 +533,13 @@ func _handle_world_click(p: Vector2) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11:
+			var window := get_window()
+			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			return
+		if menu_mode != "game":
+			_handle_menu_key(event.keycode)
+			return
 		match event.keycode:
 			KEY_E:
 				extract_nearby()
@@ -486,6 +549,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				trade_at_settlement()
 			KEY_U:
 				upgrade_tool()
+			KEY_C:
+				talk_to_villager()
 			KEY_F1:
 				generate_world()
 				start_contract()
@@ -495,9 +560,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				save_game()
 			KEY_ESCAPE:
 				save_game()
-				get_tree().quit()
+				menu_mode = "pause"
+				menu_selection = 0
+				queue_redraw()
 
 	if event is InputEventMouseButton and event.pressed:
+		if menu_mode != "game":
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_handle_menu_click(event.position)
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if Rect2(1082.0, 18.0, 158.0, 54.0).has_point(event.position):
 				generate_world()
@@ -516,11 +587,101 @@ func _unhandled_input(event: InputEvent) -> void:
 				selected_message = "Маршрут проложен."
 
 
+func _handle_menu_key(key: int) -> void:
+	if menu_mode == "help":
+		if key == KEY_ESCAPE or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+			menu_mode = menu_return_to
+			menu_selection = 0
+		return
+	if key == KEY_ESCAPE and menu_mode == "pause":
+		menu_mode = "game"
+		return
+	if key == KEY_UP:
+		menu_selection = wrapi(menu_selection - 1, 0, 4)
+	elif key == KEY_DOWN:
+		menu_selection = wrapi(menu_selection + 1, 0, 4)
+	elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+		_activate_menu_selection()
+
+
+func _activate_menu_selection() -> void:
+	if menu_mode == "title":
+		match menu_selection:
+			0:
+				start_new_game()
+			1:
+				if has_save:
+					menu_mode = "game"
+					selected_message = "Сохранённая экспедиция продолжена."
+					play_tone(520.0, 0.16)
+			2:
+				menu_return_to = "title"
+				menu_mode = "help"
+			3:
+				save_game() if has_save else null
+				get_tree().quit()
+	elif menu_mode == "pause":
+		match menu_selection:
+			0:
+				menu_mode = "game"
+			1:
+				start_new_game()
+			2:
+				menu_return_to = "pause"
+				menu_mode = "help"
+			3:
+				save_game()
+				menu_mode = "title"
+				menu_selection = 0
+	queue_redraw()
+
+
+func start_new_game() -> void:
+	generate_world()
+	start_contract()
+	menu_mode = "game"
+	menu_selection = 0
+	play_tone(680.0, 0.22)
+	save_game()
+	queue_redraw()
+
+
+func _handle_menu_click(p: Vector2) -> void:
+	if menu_mode == "help":
+		if Rect2(455.0, 555.0, 370.0, 52.0).has_point(p):
+			menu_mode = menu_return_to
+			menu_selection = 0
+		return
+
+	var base_y := 332.0 if menu_mode == "title" else 330.0
+	for i in range(4):
+		var rect := Rect2(130.0, base_y + float(i) * 66.0, 380.0, 52.0) if menu_mode == "title" else Rect2(450.0, base_y + float(i) * 62.0, 380.0, 50.0)
+		if rect.has_point(p):
+			menu_selection = i
+			_activate_menu_selection()
+			return
+
+
 func _draw() -> void:
+	if menu_mode == "title":
+		_draw_title_menu()
+		return
+	if menu_mode == "help" and menu_return_to == "title":
+		_draw_title_backdrop()
+		_draw_help_menu()
+		return
+
+	_draw_game_world()
+	if menu_mode == "pause":
+		_draw_pause_menu()
+	elif menu_mode == "help":
+		_draw_help_menu()
+
+
+func _draw_game_world() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color("#17212a"))
 	draw_rect(MAP_RECT.grow(5.0), Color("#10191f"))
 	draw_rect(MAP_RECT, Color("#35483f"))
-
 	_draw_terrain()
 	_draw_paths()
 	_draw_anomalies()
@@ -530,26 +691,127 @@ func _draw() -> void:
 	_draw_hud()
 
 
+func _draw_title_backdrop() -> void:
+	if title_texture != null:
+		draw_texture_rect(title_texture, Rect2(Vector2.ZERO, VIEW_SIZE), false)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color("#243b4b"))
+	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#09121e"), 0.28))
+
+
+func _draw_title_menu() -> void:
+	_draw_title_backdrop()
+	draw_rect(Rect2(72.0, 80.0, 520.0, 575.0), _alpha(Color("#101a27"), 0.88))
+	draw_rect(Rect2(72.0, 80.0, 520.0, 575.0), _alpha(Color("#eacb91"), 0.60), false, 1.5)
+	draw_colored_polygon(
+		PackedVector2Array([
+			Vector2(116.0, 148.0), Vector2(150.0, 112.0), Vector2(184.0, 148.0)
+		]), Color("#e8bf77")
+	)
+	draw_colored_polygon(
+		PackedVector2Array([
+			Vector2(144.0, 148.0), Vector2(185.0, 96.0), Vector2(226.0, 148.0)
+		]), Color("#85c8bd")
+	)
+	draw_string(ThemeDB.fallback_font, Vector2(118.0, 210.0), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 54, Color("#f0dfc0"))
+	draw_string(ThemeDB.fallback_font, Vector2(120.0, 246.0), "ДОЛИНА ПОМНИТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#9fc9bd"))
+	draw_line(Vector2(120.0, 270.0), Vector2(535.0, 270.0), _alpha(Color("#d4ad72"), 0.75), 1.5)
+	draw_string(ThemeDB.fallback_font, Vector2(120.0, 302.0), "Исследуй землю. Торгуй. Раскрой её тайны.", HORIZONTAL_ALIGNMENT_LEFT, 440, 14, Color("#d1d8ce"))
+	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
+	for i in range(4):
+		var rect := Rect2(130.0, 332.0 + float(i) * 66.0, 380.0, 52.0)
+		_draw_menu_button(rect, labels[i], i == menu_selection, i == 1 and not has_save)
+	draw_string(ThemeDB.fallback_font, Vector2(120.0, 628.0), "ОРИГИНАЛЬНЫЙ МИР · ПРОЦЕДУРНАЯ ГЕНЕРАЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
+	draw_string(ThemeDB.fallback_font, Vector2(710.0, 650.0), "WASD / МЫШЬ  ·  F11 ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 460, 13, Color("#f0dfc0"))
+
+
+func _draw_pause_menu() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.65))
+	draw_rect(Rect2(405.0, 165.0, 470.0, 410.0), Color("#17232c"))
+	draw_rect(Rect2(405.0, 165.0, 470.0, 410.0), _alpha(Color("#eacb91"), 0.75), false, 2.0)
+	draw_string(ThemeDB.fallback_font, Vector2(515.0, 235.0), "ЭКСПЕДИЦИЯ НА ПАУЗЕ", HORIZONTAL_ALIGNMENT_LEFT, 280, 24, Color("#f0dfc0"))
+	var labels := ["ПРОДОЛЖИТЬ", "НОВАЯ ДОЛИНА", "УПРАВЛЕНИЕ", "В ГЛАВНОЕ МЕНЮ"]
+	for i in range(4):
+		_draw_menu_button(Rect2(450.0, 270.0 + float(i) * 62.0, 380.0, 50.0), labels[i], i == menu_selection)
+	draw_string(ThemeDB.fallback_font, Vector2(515.0, 548.0), "ESC — ВЕРНУТЬСЯ В ИГРУ", HORIZONTAL_ALIGNMENT_LEFT, 280, 12, Color("#9cb7ae"))
+
+
+func _draw_help_menu() -> void:
+	if menu_return_to == "title":
+		_draw_title_backdrop()
+		draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.38))
+	else:
+		draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.66))
+	draw_rect(Rect2(300.0, 105.0, 680.0, 510.0), Color("#17232c"))
+	draw_rect(Rect2(300.0, 105.0, 680.0, 510.0), _alpha(Color("#eacb91"), 0.75), false, 2.0)
+	draw_string(ThemeDB.fallback_font, Vector2(390.0, 170.0), "УПРАВЛЕНИЕ И ПРАВИЛА", HORIZONTAL_ALIGNMENT_LEFT, 520, 27, Color("#f0dfc0"))
+	var controls := [
+		["WASD / стрелки", "Перемещение по долине"],
+		["Правая кнопка мыши", "Проложить путь к точке"],
+		["E", "Добывать руду и нефть рядом"],
+		["F", "Исследовать светящиеся аномалии"],
+		["T", "Продать запасы в поселении"],
+		["U", "Улучшить бур в поселении"],
+		["C", "Поговорить с жителями"],
+		["F1 / F5 / ESC", "Новая долина / сохранить / пауза"],
+		["F11", "Полноэкранный режим"]
+	]
+	for i in range(controls.size()):
+		var y := 220.0 + float(i) * 34.0
+		draw_string(ThemeDB.fallback_font, Vector2(365.0, y), controls[i][0], HORIZONTAL_ALIGNMENT_LEFT, 210, 14, Color("#e8c58a"))
+		draw_string(ThemeDB.fallback_font, Vector2(600.0, y), controls[i][1], HORIZONTAL_ALIGNMENT_LEFT, 330, 14, Color("#d1d8ce"))
+	_draw_menu_button(Rect2(455.0, 555.0, 370.0, 52.0), "НАЗАД", true)
+
+
+func _draw_menu_button(rect: Rect2, label: String, selected: bool, disabled: bool = false) -> void:
+	var fill := Color("#6a543c") if selected else Color("#263743")
+	if disabled:
+		fill = Color("#283039")
+	draw_rect(rect, fill)
+	draw_rect(rect, _alpha(Color("#eacb91"), 0.72 if selected else 0.35), false, 1.4)
+	if selected:
+		draw_rect(Rect2(rect.position.x + 7.0, rect.position.y + 7.0, 3.0, rect.size.y - 14.0), Color("#f0d39a"))
+	var text_color := Color("#8e9692") if disabled else Color("#f3e5cd")
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20.0, rect.size.y * 0.66), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38.0, 16, text_color)
+
+
 func _draw_terrain() -> void:
 	for tile in terrain:
 		var points: PackedVector2Array = tile["points"]
 		draw_colored_polygon(points, tile["color"])
 		draw_polyline(
 			PackedVector2Array([points[0], points[1], points[2], points[0]]),
-			Color("#253b37").with_alpha(0.62),
+			_alpha(Color("#253b37"), 0.62),
 			0.85
 		)
 		if tile["mountain"]:
 			var center: Vector2 = tile["center"]
-			draw_line(points[0], center, Color("#aab5bd").with_alpha(0.18), 1.3)
+			draw_line(points[0], center, _alpha(Color("#aab5bd"), 0.18), 1.3)
 
 	for mark in grass_marks:
 		var p: Vector2 = mark["pos"]
 		var length: float = mark["length"]
 		var shade: float = mark["shade"]
-		var green := Color("#a4b18a").with_alpha(0.14 + shade * 0.13)
+		var green := _alpha(Color("#a4b18a"), 0.14 + shade * 0.13)
 		var tip := p + Vector2(cos(mark["angle"]), sin(mark["angle"])) * length
 		draw_line(p, tip, green, 1.1)
+
+	for tree in trees:
+		var p: Vector2 = tree["pos"]
+		var size: float = tree["scale"]
+		var shade: float = tree["shade"]
+		var foliage := Color("#183c38").lerp(Color("#37644a"), shade)
+		draw_line(p + Vector2(0.0, 1.0), p + Vector2(0.0, 12.0) * size, Color("#4b3b32"), 2.2 * size)
+		draw_colored_polygon(PackedVector2Array([
+			p + Vector2(0.0, -22.0) * size,
+			p + Vector2(12.0, 2.0) * size,
+			p + Vector2(-12.0, 2.0) * size
+		]), foliage)
+		draw_colored_polygon(PackedVector2Array([
+			p + Vector2(0.0, -12.0) * size,
+			p + Vector2(15.0, 8.0) * size,
+			p + Vector2(-15.0, 8.0) * size
+		]), foliage.darkened(0.12))
 
 
 func _draw_paths() -> void:
@@ -558,8 +820,8 @@ func _draw_paths() -> void:
 	for i in range(settlements.size() - 1):
 		var a: Vector2 = settlements[i]["pos"]
 		var b: Vector2 = settlements[i + 1]["pos"]
-		draw_line(a, b, Color("#1e2d2c").with_alpha(0.32), 7.0)
-		draw_line(a, b, Color("#c4ad83").with_alpha(0.34), 1.4)
+		draw_line(a, b, _alpha(Color("#1e2d2c"), 0.32), 7.0)
+		draw_line(a, b, _alpha(Color("#c4ad83"), 0.34), 1.4)
 
 
 func _draw_anomalies() -> void:
@@ -569,9 +831,9 @@ func _draw_anomalies() -> void:
 		var phase: float = animation_time * 1.25 + float(anomaly["phase"])
 		var col: Color = anomaly_colors[int(anomaly["kind"])]
 		var radius := 19.0 + sin(phase) * 3.5
-		draw_circle(p, radius + 9.0, col.with_alpha(0.055))
-		draw_arc(p, radius, 0.0, TAU, 48, col.with_alpha(0.78), 2.0)
-		draw_arc(p, radius + 7.0, phase, phase + PI * 1.2, 32, col.with_alpha(0.38), 1.0)
+		draw_circle(p, radius + 9.0, _alpha(col, 0.055))
+		draw_arc(p, radius, 0.0, TAU, 48, _alpha(col, 0.78), 2.0)
+		draw_arc(p, radius + 7.0, phase, phase + PI * 1.2, 32, _alpha(col, 0.38), 1.0)
 		for k in range(5):
 			var angle := phase + float(k) * TAU / 5.0
 			var orbit := p + Vector2(cos(angle), sin(angle)) * (29.0 + sin(phase * 2.0 + float(k)) * 4.0)
@@ -585,15 +847,15 @@ func _draw_settlements() -> void:
 	for town_index in range(settlements.size()):
 		var town: Dictionary = settlements[town_index]
 		var p: Vector2 = town["pos"]
-		draw_circle(p + Vector2(0.0, 7.0), 40.0, Color("#1c2a27").with_alpha(0.22))
+		draw_circle(p + Vector2(0.0, 7.0), 40.0, _alpha(Color("#1c2a27"), 0.22))
 		if town_index == selected_settlement_index:
-			draw_arc(p, 49.0, 0.0, TAU, 48, Color("#f1dcad").with_alpha(0.85), 1.8)
+			draw_arc(p, 49.0, 0.0, TAU, 48, _alpha(Color("#f1dcad"), 0.85), 1.8)
 
 		for h in range(int(town["houses"])):
 			var col := h % 3
 			var row := int(h / 3)
 			var hp := p + Vector2(float(col) * 21.0 - 20.0, float(row) * 19.0 - 13.0)
-			draw_rect(Rect2(hp + Vector2(1.0, 3.0), Vector2(17.0, 13.0)), Color("#26302d").with_alpha(0.45))
+			draw_rect(Rect2(hp + Vector2(1.0, 3.0), Vector2(17.0, 13.0)), _alpha(Color("#26302d"), 0.45))
 			draw_rect(Rect2(hp, Vector2(17.0, 12.0)), Color("#e0c49a"))
 			draw_colored_polygon(
 				PackedVector2Array([hp + Vector2(-3.0, 2.0), hp + Vector2(8.5, -8.0), hp + Vector2(20.0, 2.0)]),
@@ -605,7 +867,7 @@ func _draw_settlements() -> void:
 			var offset: Vector2 = person["offset"]
 			var bob := sin(animation_time * 2.2 + float(person["phase"])) * 1.7
 			var vp := p + offset + Vector2(0.0, bob)
-			draw_circle(vp + Vector2(0.0, 4.0), 4.2, Color("#28332f").with_alpha(0.35))
+			draw_circle(vp + Vector2(0.0, 4.0), 4.2, _alpha(Color("#28332f"), 0.35))
 			draw_circle(vp, 3.5, Color("#f1d5a5"))
 			draw_line(vp + Vector2(0.0, 3.0), vp + Vector2(0.0, 10.0), Color("#4c6172"), 2.2)
 
@@ -640,9 +902,9 @@ func _draw_resources() -> void:
 
 func _draw_player() -> void:
 	var bob := sin(animation_time * 8.0) * 1.5
-	draw_circle(player_pos + Vector2(0.0, 8.0), 10.0, Color("#101a1b").with_alpha(0.35))
+	draw_circle(player_pos + Vector2(0.0, 8.0), 10.0, _alpha(Color("#101a1b"), 0.35))
 	if move_target != NO_TARGET:
-		draw_arc(move_target, 8.0 + sin(animation_time * 7.0) * 1.5, 0.0, TAU, 24, Color("#f4dfae").with_alpha(0.7), 1.3)
+		draw_arc(move_target, 8.0 + sin(animation_time * 7.0) * 1.5, 0.0, TAU, 24, _alpha(Color("#f4dfae"), 0.7), 1.3)
 	draw_colored_polygon(
 		PackedVector2Array([
 			player_pos + Vector2(0.0, -10.0 + bob),
@@ -682,7 +944,7 @@ func _draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(42.0, 662.0), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 560, 14, Color("#e8d8b8"))
 	draw_string(ThemeDB.fallback_font, Vector2(42.0, 692.0), selected_message, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("#b8c9bd"))
 	draw_string(ThemeDB.fallback_font, Vector2(820.0, 660.0), "WASD MOVE  ·  RMB WALK  ·  E EXTRACT  ·  F SCAN", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
-	draw_string(ThemeDB.fallback_font, Vector2(820.0, 684.0), "T TRADE  ·  U UPGRADE  ·  F1 NEW WORLD", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(820.0, 684.0), "T TRADE  ·  U UPGRADE  ·  C TALK  ·  ESC PAUSE", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
 
 
 func _draw_button(rect: Rect2, label: String, color: Color) -> void:
@@ -697,6 +959,10 @@ func _draw_button(rect: Rect2, label: String, color: Color) -> void:
 		13,
 		Color("#f2e7d0")
 	)
+
+
+func _alpha(color: Color, amount: float) -> Color:
+	return Color(color.r, color.g, color.b, clampf(amount, 0.0, 1.0))
 
 
 func make_audio() -> void:
@@ -744,6 +1010,7 @@ func save_game() -> void:
 	config.set_value("world", "anomalies", anomalies)
 	var error := config.save(SAVE_PATH)
 	if error == OK:
+		has_save = true
 		selected_message = "Сохранение записано."
 	else:
 		selected_message = "Не удалось записать сохранение (код %d)." % error

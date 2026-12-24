@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#171f3b"/><stop offset=".52" stop-color="#7d6076"/><stop offset=".78" stop-color="#f1a35e"/><stop offset="1" stop-color="#7b735d"/></linearGradient>
+ <linearGradient id="valley" x2="0" y2="1"><stop stop-color="#a7a26b"/><stop offset="1" stop-color="#344b4d"/></linearGradient>
+ <linearGradient id="river" x2="0" y2="1"><stop stop-color="#83d5d0" stop-opacity=".85"/><stop offset="1" stop-color="#4f8d9f" stop-opacity=".7"/></linearGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<rect width="1600" height="900" fill="url(#sky)"/>
+<circle cx="800" cy="340" r="175" fill="#ffd58d" opacity=".62"/>
+<circle cx="800" cy="340" r="225" fill="#ffc76d" opacity=".12" filter="url(#blur)"/>
+<path d="M0 505L155 244 275 395 430 170 570 430 725 170 900 440 1050 205 1190 435 1365 194 1600 505V900H0Z" fill="#3c4564"/>
+<path d="M0 545L185 350 310 482 480 280 615 492 800 268 960 504 1135 320 1280 515 1460 300 1600 540V900H0Z" fill="#525c71"/>
+<path d="M0 570L180 470 320 535 500 425 660 570 840 410 1010 555 1200 425 1370 560 1600 430V900H0Z" fill="#65756f"/>
+<path d="M0 610Q220 480 390 590T760 585T1150 575T1600 550V900H0Z" fill="url(#valley)"/>
+<path d="M0 700Q220 610 420 682T820 650T1200 675T1600 625V900H0Z" fill="#43594d"/>
+<path d="M0 810Q270 700 480 790T900 780T1280 755T1600 820V900H0Z" fill="#1e3444"/>
+<!-- triangular terrain facets -->
+<g opacity=".85" stroke="#293e45" stroke-width="2">
+ <path d="M0 610L150 570 210 700Z" fill="#8d915e"/><path d="M150 570L320 535 210 700Z" fill="#b09b61"/>
+ <path d="M320 535L450 635 210 700Z" fill="#748a5a"/><path d="M450 635L620 560 700 735Z" fill="#b68e59"/>
+ <path d="M620 560L820 650 700 735Z" fill="#687f64"/><path d="M820 650L1020 560 1070 735Z" fill="#7d9664"/>
+ <path d="M1020 560L1200 675 1070 735Z" fill="#b08b5e"/><path d="M1200 675L1430 585 1470 760Z" fill="#7e8d68"/>
+ <path d="M1430 585L1600 625 1470 760Z" fill="#a38d67"/>
+ <path d="M0 810L210 700 320 900Z" fill="#344b5c"/><path d="M210 700L450 635 520 900Z" fill="#6a5a67"/>
+ <path d="M450 635L700 735 520 900Z" fill="#354a5b"/><path d="M700 735L1070 735 920 900Z" fill="#263e50"/>
+ <path d="M1070 735L1470 760 1320 900Z" fill="#46566a"/><path d="M1470 760L1600 625 1600 900Z" fill="#25394b"/>
+</g>
+<!-- winding river -->
+<path d="M0 790Q180 730 350 770T690 720T1030 735T1320 685T1600 690" fill="none" stroke="#24495a" stroke-width="30" opacity=".6"/>
+<path d="M0 790Q180 730 350 770T690 720T1030 735T1320 685T1600 690" fill="none" stroke="url(#river)" stroke-width="11" opacity=".8"/>
+<!-- tree silhouettes -->
+<g fill="#173a38">
+ <path d="M55 630l-38 95h76zM55 670l-49 105h98zM155 650l-30 78h60zM1460 600l-40 100h80zM1515 645l-48 115h96zM1380 650l-32 82h64z"/>
+ <path d="M305 585l-31 80h62zM420 620l-38 95h76zM1120 600l-30 80h60zM1240 615l-42 105h84z"/>
+</g>
+<!-- settlement -->
+<g stroke="#513e3b" stroke-width="5">
+ <path d="M680 532h62v58h-62z" fill="#dec39a"/><path d="M670 535l42-46 44 46z" fill="#9f5d4d"/>
+ <path d="M760 505h58v55h-58z" fill="#e4c69e"/><path d="M750 510l39-43 40 43z" fill="#a95e4a"/>
+ <path d="M835 535h70v60h-70z" fill="#d8bb94"/><path d="M825 540l45-49 45 49z" fill="#a85c4e"/>
+ <path d="M930 480h43v108h-43z" fill="#d2bd9a"/><path d="M920 482l31-45 33 45z" fill="#8e544b"/>
+</g>
+<g fill="#ffce76"><rect x="700" y="552" width="12" height="18"/><rect x="777" y="526" width="12" height="17"/><rect x="855" y="555" width="13" height="18"/><rect x="945" y="516" width="10" height="16"/></g>
+<!-- oil derrick silhouette -->
+<g stroke="#252b38" stroke-width="9" fill="none" stroke-linecap="round">
+ <path d="M300 610L335 485 372 610M318 552H355M325 520H366M335 485L415 530M400 530L392 615"/>
+ <path d="M390 615H440M320 615H370"/>
+</g>
+<!-- glowing crystal -->
+<circle cx="1240" cy="640" r="95" fill="#25d4ce" opacity=".17" filter="url(#blur)"/>
+<path d="M1240 520L1295 620 1270 735 1240 770 1210 735 1185 620Z" fill="#40d5cf" stroke="#c5fff3" stroke-width="5"/>
+<path d="M1240 520V770L1210 735 1185 620Z" fill="#c3fff4" opacity=".55"/>
+<path d="M1240 520L1295 620 1240 650 1185 620Z" fill="#a7fff5" opacity=".65"/>
+<g fill="#d4fff9"><circle cx="1125" cy="590" r="5"/><circle cx="1340" cy="570" r="4"/><circle cx="1300" cy="760" r="6"/><circle cx="1160" cy="735" r="4"/></g>
+<!-- atmospheric motes -->
+<g fill="#ffd89a" opacity=".75"><circle cx="220" cy="240" r="3"/><circle cx="430" cy="315" r="2"/><circle cx="1120" cy="220" r="3"/><circle cx="1440" cy="350" r="2"/></g>
+</svg>

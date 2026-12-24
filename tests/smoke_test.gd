@@ -12,6 +12,21 @@ func _check(condition: bool, message: String) -> bool:
 
 
 func _run_smoke_tests() -> void:
+	var game_script := load("res://scripts/main.gd")
+	if not _check(game_script != null, "main game script failed to parse or load"):
+		quit(1)
+		return
+
+	var icon_texture := load("res://assets/teraven_icon.svg")
+	if not _check(icon_texture is Texture2D, "custom application icon did not import"):
+		quit(1)
+		return
+
+	var splash_texture := load("res://assets/teraven_splash.svg")
+	if not _check(splash_texture is Texture2D, "title artwork did not import"):
+		quit(1)
+		return
+
 	var packed_scene := load("res://scenes/main.tscn") as PackedScene
 	if not _check(packed_scene != null, "main scene did not load"):
 		quit(1)
@@ -21,6 +36,12 @@ func _run_smoke_tests() -> void:
 	root.add_child(game)
 	await process_frame
 
+	if not _check(game.menu_mode == "title", "title menu did not open on startup"):
+		quit(1)
+		return
+	if not _check(game.title_texture is Texture2D, "title screen has no artwork texture"):
+		quit(1)
+		return
 	if not _check(game.terrain.size() == 780, "expected 780 triangular terrain patches"):
 		quit(1)
 		return
