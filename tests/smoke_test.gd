@@ -62,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.2.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.2.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -92,21 +92,26 @@ func _run() -> void:
 	if not _check(game.environment_atlas != null and game.sky_gradient_texture != null, "cloud atlas or cached sky texture failed to initialize"):
 		quit(1)
 		return
-	if not _check(game.sky_gradient_textures.size() == 32, "day/night sky palette cache was not created"):
+	if not _check(game.sky_gradient_textures.size() == 32 and game.DAY_LENGTH >= 600.0, "day/night cycle is still too short or sky palette cache was not created"):
 		quit(1)
 		return
-	game.day_clock = 28.0
+	game.day_clock = 180.0
 	game.update_sky_gradient()
 	var day_sky_index: int = game.sky_phase_index
 	if not _check(game.daylight_strength() > 0.95, "daytime illumination is not bright enough"):
 		quit(1)
 		return
-	game.day_clock = 86.0
+	game.day_clock = 516.0
 	game.update_sky_gradient()
 	if not _check(game.sky_phase_index != day_sky_index and game.daylight_strength() < 0.05, "night phase did not become dark"):
 		quit(1)
 		return
-	game.day_clock = 14.0
+	game.day_clock = game.DAY_LENGTH * (8.5 / 32.0)
+	game.update_sky_gradient()
+	if not _check(absf(game.sky_gradient_blend - 0.5) < 0.02 and game.sky_gradient_next_texture != null, "sky gradient does not smoothly blend between cached palettes"):
+		quit(1)
+		return
+	game.day_clock = 150.0
 	game.update_sky_gradient()
 	game.update_camera()
 	if not _check(absf((game.player.y - game.camera.y) - game.CAMERA_PLAYER_SCREEN_Y) < 1.0, "camera does not keep the explorer below screen center"):
@@ -120,6 +125,12 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.atlas_keyed_pixel_count > 10000, "blue atlas key color was not removed from the sprite sheet"):
+		quit(1)
+		return
+	if not _check(game.atlas_black_keyed_pixel_count > 0, "black atlas background was not made transparent"):
+		quit(1)
+		return
+	if not _check(game.atlas_image_pixel_is_background(Color(0.0, 0.0, 0.0, 1.0)) and game.atlas_image_pixel_is_background(Color(0.0, 0.0, 1.0, 1.0)), "blue and black background keys are not both recognized"):
 		quit(1)
 		return
 	if not _check(game.grass_patches.size() > 100, "layered grass sprite cache is too sparse"):
@@ -312,8 +323,12 @@ func _run() -> void:
 	if not _check(game.point_links[target].size() == original_link_count, "mining destroyed the mesh topology"):
 		quit(1)
 		return
-	var unsupported_tree := {"pos": game.points[target]}
-	if not _check(not game.tree_is_grounded(unsupported_tree), "tree remained visible after its root soil was mined"):
+	if not _check(game.tree_is_grounded(anchored_tree), "tree disappeared when soil beneath its anchored root was mined"):
+		quit(1)
+		return
+	var tree_root_x: float = game.surface[120].x
+	var anchored_tree := {"pos": Vector2(tree_root_x, game.surface_y(tree_root_x))}
+	if not _check(game.tree_is_grounded(anchored_tree), "tree root anchor was not initialized"):
 		quit(1)
 		return
 	for face_id in affected:
