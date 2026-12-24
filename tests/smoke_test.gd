@@ -62,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.2.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.2.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -90,6 +90,29 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.environment_atlas != null and game.sky_gradient_texture != null, "cloud atlas or cached sky texture failed to initialize"):
+		quit(1)
+		return
+	if not _check(game.sky_gradient_textures.size() == 32, "day/night sky palette cache was not created"):
+		quit(1)
+		return
+	game.day_clock = 28.0
+	game.update_sky_gradient()
+	var day_sky_index: int = game.sky_phase_index
+	if not _check(game.daylight_strength() > 0.95, "daytime illumination is not bright enough"):
+		quit(1)
+		return
+	game.day_clock = 86.0
+	game.update_sky_gradient()
+	if not _check(game.sky_phase_index != day_sky_index and game.daylight_strength() < 0.05, "night phase did not become dark"):
+		quit(1)
+		return
+	game.day_clock = 14.0
+	game.update_sky_gradient()
+	game.update_camera()
+	if not _check(absf((game.player.y - game.camera.y) - game.CAMERA_PLAYER_SCREEN_Y) < 1.0, "camera does not keep the explorer below screen center"):
+		quit(1)
+		return
+	if not _check(game.camera.y < 0.0, "surface camera does not reveal additional sky above the terrain"):
 		quit(1)
 		return
 	var atlas_image: Image = game.environment_atlas.get_image()
@@ -137,6 +160,28 @@ func _run() -> void:
 		return
 	var expected_ground_y: float = game.surface_y(game.player.x) - float(game.PLAYER_H - 1)
 	if not _check(absf(game.player.y - expected_ground_y) < 1.0, "explorer feet detached from the uphill surface"):
+		quit(1)
+		return
+	# A buffered jump should trigger on contact even if the input arrives between frames.
+	var jump_x: float = game.surface[120].x
+	game.player = Vector2(jump_x, game.surface_y(jump_x) - float(game.PLAYER_H - 1))
+	game.velocity = Vector2.ZERO
+	game.grounded = true
+	game.coyote_time = 0.0
+	game.jump_buffer_time = game.JUMP_BUFFER_DURATION
+	var jump_start_y: float = game.player.y
+	game._physics(1.0 / 60.0)
+	if not _check(game.velocity.y < -game.JUMP * 0.8 and game.player.y < jump_start_y and not game.grounded, "buffered surface jump did not trigger"):
+		quit(1)
+		return
+	# Coyote time permits a jump just after leaving a ledge.
+	game.grounded = false
+	game.coyote_time = game.COYOTE_DURATION
+	game.jump_buffer_time = game.JUMP_BUFFER_DURATION
+	game.velocity = Vector2.ZERO
+	game.player = Vector2(jump_x + 60.0, game.surface_y(jump_x + 60.0) + 60.0)
+	game._physics(1.0 / 60.0)
+	if not _check(game.velocity.y < -game.JUMP * 0.8, "coyote-time jump did not trigger"):
 		quit(1)
 		return
 
