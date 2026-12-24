@@ -2,6 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
+const VERSION_LABEL := "BETA 1.1.1"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -215,7 +216,8 @@ func new_world(forced_seed: int = -1) -> void:
 	make_anomalies()
 	make_trees()
 	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - PLAYER_H - 2.0)
-	camera = Vector2.ZERO
+	camera = Vector2(clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x), 0.0)
+	seed_input = str(seed_value)
 	notice = "Долина создана · seed %d · удаляй вершины, чтобы обрушать грани." % seed_value
 	queue_redraw()
 
@@ -880,13 +882,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				menu_click(pos)
 			return
 		if mouse.button_index == MOUSE_BUTTON_LEFT:
-			if Rect2(1120.0, 12.0, 120.0, 56.0).has_point(pos):
+			if Rect2(1150.0, 12.0, 120.0, 56.0).has_point(pos):
 				toggle_fullscreen()
-			elif Rect2(980.0, 12.0, 130.0, 56.0).has_point(pos):
+			elif Rect2(1010.0, 12.0, 130.0, 56.0).has_point(pos):
 				new_world()
 				new_contract()
 				save_game()
-			elif Rect2(860.0, 12.0, 110.0, 56.0).has_point(pos):
+			elif Rect2(890.0, 12.0, 110.0, 56.0).has_point(pos):
 				save_game()
 			else:
 				world_click(pos)
@@ -1230,9 +1232,9 @@ func draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(650, 56), "КРЕДИТЫ %d" % credits, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#efce8c"))
 	draw_string(ThemeDB.fallback_font, Vector2(790, 31), "БУР УР.%d" % drill_level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b3c9b4"))
 	draw_string(ThemeDB.fallback_font, Vector2(790, 55), "ТОЧЕК %d" % points.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#b3c9b4"))
-	button_draw(Rect2(860, 12, 110, 56), "СОХРАНИТЬ", Color("#334b4b"))
-	button_draw(Rect2(980, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#675343"))
-	button_draw(Rect2(1120, 12, 120, 56), "ЭКРАН F11", Color("#3f5260"))
+	button_draw(Rect2(890, 12, 110, 56), "СОХРАНИТЬ", Color("#334b4b"))
+	button_draw(Rect2(1010, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#675343"))
+	button_draw(Rect2(1150, 12, 120, 56), "ЭКРАН F11", Color("#3f5260"))
 	draw_rect(Rect2(0, 638, VIEW.x, 82), Color("#151e2a"))
 	draw_rect(Rect2(0, 638, VIEW.x, 2), Color("#59665f"))
 	var contract_text := "КОНТРАКТ: сдать %d ед. %s · %d/%d · награда %d" % [
@@ -1242,6 +1244,7 @@ func draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(30, 693), notice, HORIZONTAL_ALIGNMENT_LEFT, 770, 12, Color("#b8c9bd"))
 	draw_string(ThemeDB.fallback_font, Vector2(815, 662), "A/D ИДТИ · ПРОБЕЛ ПРЫЖОК · ЛКМ УДАЛЯЕТ ТОЧКУ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
 	draw_string(ThemeDB.fallback_font, Vector2(815, 686), "E КОПАТЬ · F СКАН · T ТОРГОВЛЯ · U БУР · ESC ПАУЗА", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(1150, 709), VERSION_LABEL, HORIZONTAL_ALIGNMENT_LEFT, 120, 9, Color("#9cb7aa"))
 
 
 func button_draw(rect: Rect2, label: String, color: Color) -> void:
@@ -1280,6 +1283,7 @@ func draw_title() -> void:
 	for i in range(4):
 		menu_button(Rect2(115, 338 + float(i) * 62.0, 415, 48), labels[i], i == menu_choice, i == 1 and not has_save)
 	draw_string(ThemeDB.fallback_font, Vector2(110, 626), "ПРОЦЕДУРНАЯ ДОЛИНА · ТРЕУГОЛЬНАЯ ГЕОЛОГИЯ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
+	draw_string(ThemeDB.fallback_font, Vector2(110, 646), VERSION_LABEL, HORIZONTAL_ALIGNMENT_LEFT, 220, 12, Color("#e8c58a"))
 	draw_string(ThemeDB.fallback_font, Vector2(820, 660), "F11 / ALT+ENTER — ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 380, 13, Color("#f0dfc0"))
 
 
@@ -1407,7 +1411,10 @@ func activate_menu() -> void:
 
 
 func start_game() -> void:
-	new_world()
+	var chosen_seed := seed_value
+	if seed_input.is_valid_int():
+		chosen_seed = int(seed_input)
+	new_world(chosen_seed)
 	new_contract()
 	screen = "game"
 	menu_choice = 0
