@@ -205,10 +205,16 @@ func sky_palette_for_phase(phase: float) -> Array:
 	var b: Dictionary = stops[index + 1]
 	var weight := clampf((phase - float(a["t"])) / maxf(0.001, float(b["t"]) - float(a["t"])), 0.0, 1.0)
 	weight = weight * weight * (3.0 - 2.0 * weight)
+	var top_a: Color = a["top"]
+	var top_b: Color = b["top"]
+	var mid_a: Color = a["mid"]
+	var mid_b: Color = b["mid"]
+	var low_a: Color = a["low"]
+	var low_b: Color = b["low"]
 	return [
-		(a["top"] as Color).lerp(b["top"], weight),
-		(a["mid"] as Color).lerp(b["mid"], weight),
-		(a["low"] as Color).lerp(b["low"], weight)
+		top_a.lerp(top_b, weight),
+		mid_a.lerp(mid_b, weight),
+		low_a.lerp(low_b, weight)
 	]
 
 
