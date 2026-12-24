@@ -34,6 +34,10 @@ jobs:
         shell: bash
         run: godot --headless --editor --path . --quit
 
+      - name: Run gameplay smoke tests
+        shell: bash
+        run: godot --headless --path . --script res://tests/smoke_test.gd
+
       - name: Launch game scene for smoke test
         shell: bash
         run: godot --headless --path . --quit-after 3
