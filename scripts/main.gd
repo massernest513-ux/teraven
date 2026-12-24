@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.1.1"
+const VERSION_LABEL := "BETA 1.1.2"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -21,6 +21,18 @@ const SAVE_PATH := "user://teraven_v22_save.cfg"
 const NO_TARGET := -10000.0
 const SOIL := Color("#9c704d")
 const SOIL_DARK := Color("#6f503a")
+const TURF_BAND_HEIGHT := 5.5
+const TURF_SOIL_DEPTH := 18.0
+const MINERAL_TYPES := ["copper", "iron", "silver", "gold", "cobalt", "quartz"]
+const MINERAL_LABELS := {
+	"copper": "Медь", "iron": "Железо", "silver": "Серебро",
+	"gold": "Золото", "cobalt": "Кобальт", "quartz": "Кварц"
+}
+const MINERAL_COLORS := {
+	"copper": Color("#a66f4c"), "iron": Color("#87929a"),
+	"silver": Color("#b4bdbb"), "gold": Color("#c2a15c"),
+	"cobalt": Color("#637d9d"), "quartz": Color("#9e8cae")
+}
 const ANOMALY_COLORS := [Color("#78e7df"), Color("#b993ff"), Color("#edc875")]
 
 const NAMES := ["Ари", "Мира", "Томас", "Эдда", "Нико", "Лена", "Орен", "Вера", "Сорен", "Илья", "Кира", "Марек", "Далия", "Руна", "Финн", "Альма"]
@@ -37,6 +49,10 @@ var surface := PackedVector2Array()
 var surface_heights: Array = []
 var trees: Array = []
 var grass_blades: Array = []
+var grass_blades_by_point: Array = []
+var minerals := {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
+var mineral_gains := {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
+var menu_redraw_clock := 0.0
 var towns: Array = []
 var anomalies: Array = []
 
@@ -111,7 +127,10 @@ func toggle_fullscreen() -> void:
 func _process(delta: float) -> void:
 	anim += delta
 	if screen != "game":
-		queue_redraw()
+		menu_redraw_clock += delta
+		if menu_redraw_clock >= 0.05:
+			menu_redraw_clock = fmod(menu_redraw_clock, 0.05)
+			queue_redraw()
 		return
 	day_clock += delta
 	if day_clock >= 100.0:
@@ -144,7 +163,6 @@ func _process(delta: float) -> void:
 	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
 	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
 	queue_redraw()
-
 
 func _physics(delta: float) -> void:
 	var near_top := player.y < surface_y(player.x) + 52.0
@@ -226,6 +244,7 @@ func make_surface() -> void:
 	var noise_knots: Array = []
 	for i in range(34):
 		noise_knots.append(rng.randf_range(-1.0, 1.0))
+	grass_blades_by_point.clear()
 	var x := 0.0
 	while x <= WORLD_W + 0.01:
 		var knot_pos := x / (WORLD_W / 33.0)
@@ -239,17 +258,20 @@ func make_surface() -> void:
 		var point := Vector2(x, y)
 		surface.append(point)
 		surface_heights.append(y)
-
 		var point_id := surface.size() - 1
-		if rng.randf() < 0.82:
-			for blade_index in range(rng.randi_range(2, 5)):
-				grass_blades.append({
+		var local_blades: Array = []
+		if rng.randf() < 0.60:
+			for blade_index in range(rng.randi_range(1, 2)):
+				var blade := {
 					"point_id": point_id,
-					"pos": point + Vector2(rng.randf_range(-3.5, 3.5), rng.randf_range(-1.0, 1.0)),
-					"height": rng.randf_range(2.5, 7.0),
-					"lean": rng.randf_range(-2.2, 2.2),
+					"pos": point + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-0.2, 0.3)),
+					"height": rng.randf_range(1.2, 2.8),
+					"lean": rng.randf_range(-1.2, 1.2),
 					"tone": rng.randf_range(0.0, 1.0)
-				})
+				}
+				local_blades.append(blade)
+				grass_blades.append(blade)
+		grass_blades_by_point.append(local_blades)
 		x += SURFACE_STEP
 
 func surface_angle(world_x: float) -> float:
