@@ -64,6 +64,7 @@ var faces: Array = []
 var buckets: Array = []
 var face_draw_stamp := PackedInt32Array()
 var render_chunk_faces: Array = []
+var revealed_face_ids: Array = []
 var render_chunk_meshes: Array = []
 var render_chunk_dirty := PackedByteArray()
 var dirty_render_chunk_ids: Array = []
@@ -305,6 +306,7 @@ func new_world(forced_seed: int = -1) -> void:
 	point_links.clear()
 	buckets.clear()
 	render_chunk_faces.clear()
+	revealed_face_ids.clear()
 	render_chunk_meshes.clear()
 	render_chunk_dirty = PackedByteArray()
 	dirty_render_chunk_ids.clear()
@@ -915,6 +917,8 @@ func mine_point(point_id: int) -> void:
 			if adjacent_face["mined"] or adjacent_face["resource"] == "":
 				continue
 			if adjacent_face["center"].distance_to(points[point_id]) <= 64.0:
+				if not adjacent_face["revealed"]:
+					revealed_face_ids.append(face_id)
 				adjacent_face["revealed"] = true
 				faces[face_id] = adjacent_face
 
@@ -1253,28 +1257,24 @@ func draw_terrain() -> void:
 			draw_mesh(mesh, null, Transform2D(0.0, origin))
 			last_rendered_chunks += 1
 			last_rendered_faces += render_chunk_faces[chunk_id].size()
-	# Only sparse, revealed deposits require dynamic per-face drawing.
-	draw_stamp += 1
-	if draw_stamp >= 2000000000:
-		draw_stamp = 1
-		face_draw_stamp.fill(0)
-	for by in range(by0, by1 + 1):
-		for bx in range(bx0, bx1 + 1):
-			for face_id in buckets[by * BUCKET_COLS + bx]:
-				if face_draw_stamp[face_id] == draw_stamp:
-					continue
-				face_draw_stamp[face_id] = draw_stamp
-				var face: Dictionary = faces[face_id]
-				if face["mined"] or not face["revealed"]:
-					continue
-				var center: Vector2 = face["center"]
-				if face["resource"] == "ore":
-					var variant := String(face["resource_variant"])
-					var mineral_color: Color = MINERAL_COLORS.get(variant, Color("#888477"))
-					draw_line(center + Vector2(-3.0, 1.0), center + Vector2(3.0, -1.0), alpha(mineral_color, 0.42), 1.1)
-					draw_circle(center, 1.0, alpha(mineral_color.lightened(0.2), 0.48))
-				elif face["resource"] == "oil":
-					draw_line(center + Vector2(-2.5, 0.5), center + Vector2(2.5, -0.5), alpha(Color("#282735"), 0.44), 1.0)
+	# Revealed resources are sparse, so iterate their compact list rather than
+	# revisiting every collision bucket on every rendered frame.
+	for face_id in revealed_face_ids:
+		var face: Dictionary = faces[face_id]
+		if face["mined"]:
+			continue
+		var center: Vector2 = face["center"]
+		if center.x < camera.x - 12.0 or center.x > camera.x + VIEW.x + 12.0:
+			continue
+		if center.y < camera.y - 12.0 or center.y > camera.y + VIEW.y + 12.0:
+			continue
+		if face["resource"] == "ore":
+			var variant := String(face["resource_variant"])
+			var mineral_color: Color = MINERAL_COLORS.get(variant, Color("#888477"))
+			draw_line(center + Vector2(-3.0, 1.0), center + Vector2(3.0, -1.0), alpha(mineral_color, 0.42), 1.1)
+			draw_circle(center, 1.0, alpha(mineral_color.lightened(0.2), 0.48))
+		elif face["resource"] == "oil":
+			draw_line(center + Vector2(-2.5, 0.5), center + Vector2(2.5, -0.5), alpha(Color("#282735"), 0.44), 1.0)
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
 		draw_arc(points[selected_point], 7.0, 0.0, TAU, 24, Color("#f3d9a0"), 1.1)
 
