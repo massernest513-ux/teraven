@@ -729,7 +729,7 @@ func mine_point(point_id: int) -> void:
 	erase_point_geometry(point_id)
 	dug_faces += removed
 
-	var mineral_parts: Array[String] = []
+	var mineral_parts := PackedStringArray()
 	for variant in MINERAL_TYPES:
 		var found_amount: int = int(mineral_gains.get(variant, 0))
 		if found_amount > 0:
@@ -1082,36 +1082,45 @@ func draw_terrain() -> void:
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
 		draw_arc(points[selected_point], 7.0 + sin(anim * 7.0) * 0.8, 0.0, TAU, 24, Color("#fff1c8"), 1.1)
 
+func draw_turf_run(top_points: PackedVector2Array, bottom_points: PackedVector2Array) -> void:
+	if top_points.size() < 2 or bottom_points.size() != top_points.size():
+		return
+	var turf_polygon := PackedVector2Array()
+	for p in top_points:
+		turf_polygon.append(p)
+	for i in range(bottom_points.size() - 1, -1, -1):
+		turf_polygon.append(bottom_points[i])
+	draw_colored_polygon(turf_polygon, Color("#405b3d"))
+	draw_polyline(top_points, Color("#263d30"), 2.0)
+	draw_polyline(top_points, alpha(Color("#8d9c58"), 0.62), 0.8)
+
+
 func draw_surface() -> void:
 	var first := clampi(int(floor((camera.x - 24.0) / SURFACE_STEP)), 0, surface.size() - 2)
 	var last := clampi(int(ceil((camera.x + VIEW.x + 24.0) / SURFACE_STEP)), first + 1, surface.size() - 1)
+	var turf_top := PackedVector2Array()
+	var turf_bottom := PackedVector2Array()
 
-	for i in range(first, last):
-		if point_alive[i] == 0 or point_alive[i + 1] == 0:
-			continue
-		if not point_links[i].has(i + 1):
-			continue
-		var a: Vector2 = surface[i]
-		var b: Vector2 = surface[i + 1]
-		var soil_quad := PackedVector2Array([
-			a, b, b + Vector2(0.0, TURF_SOIL_DEPTH), a + Vector2(0.0, TURF_SOIL_DEPTH)
-		])
-		draw_colored_polygon(soil_quad, Color("#896448"))
+	for i in range(first, last + 1):
+		var connected := i < last and point_alive[i] != 0 and point_alive[i + 1] != 0 and point_links[i].has(i + 1)
+		if connected:
+			var a: Vector2 = surface[i]
+			var b: Vector2 = surface[i + 1]
+			var soil_quad := PackedVector2Array([
+				a, b, b + Vector2(0.0, TURF_SOIL_DEPTH), a + Vector2(0.0, TURF_SOIL_DEPTH)
+			])
+			draw_colored_polygon(soil_quad, Color("#896448"))
+			if turf_top.is_empty():
+				turf_top.append(a + Vector2(0.0, -1.3))
+				turf_bottom.append(a + Vector2(0.0, TURF_BAND_HEIGHT))
+			turf_top.append(b + Vector2(0.0, -1.3))
+			turf_bottom.append(b + Vector2(0.0, TURF_BAND_HEIGHT))
+		else:
+			draw_turf_run(turf_top, turf_bottom)
+			turf_top = PackedVector2Array()
+			turf_bottom = PackedVector2Array()
 
-		# A solid green-brown sod ribbon fills the entire top edge.
-		var turf_quad := PackedVector2Array([
-			a + Vector2(0.0, -1.3),
-			b + Vector2(0.0, -1.3),
-			b + Vector2(0.0, TURF_BAND_HEIGHT),
-			a + Vector2(0.0, TURF_BAND_HEIGHT)
-		])
-		draw_polygon(turf_quad, PackedColorArray([
-			Color("#40583a"), Color("#506943"), Color("#3d5738"), Color("#314a34")
-		]))
-		draw_line(a + Vector2(0.0, -1.5), b + Vector2(0.0, -1.5), Color("#263d30"), 1.8)
-		draw_line(a + Vector2(0.0, 0.2), b + Vector2(0.0, 0.2), alpha(Color("#8d9c58"), 0.62), 1.2)
-
-		if i < grass_blades_by_point.size():
+		if i < grass_blades_by_point.size() and point_alive[i] != 0:
 			for blade in grass_blades_by_point[i]:
 				var p: Vector2 = blade["pos"]
 				var h: float = blade["height"]
@@ -1119,6 +1128,7 @@ func draw_surface() -> void:
 				var tone: float = blade["tone"]
 				var blade_color := Color("#48633d").lerp(Color("#91a45b"), tone * 0.45)
 				draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.52), 0.7)
+	draw_turf_run(turf_top, turf_bottom)
 
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
