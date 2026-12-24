@@ -244,6 +244,10 @@ func new_world(forced_seed: int = -1) -> void:
 	move_target = NO_TARGET
 	velocity = Vector2.ZERO
 	grounded = false
+	walk_phase = 0.0
+	walk_weight = 0.0
+	dig_timer = 0.0
+	anim = 0.0
 	make_surface()
 	make_mesh()
 	make_towns()
@@ -664,6 +668,13 @@ func point_in_aim_direction(max_distance: float) -> int:
 	var best_score := INF
 	for id in range(points.size()):
 		if point_alive[id] == 0:
+			continue
+		var has_mineable_face := false
+		for face_id in point_faces[id]:
+			if not faces[face_id]["mined"]:
+				has_mineable_face = true
+				break
+		if not has_mineable_face:
 			continue
 		var delta: Vector2 = points[id] - origin
 		var distance := delta.length()
