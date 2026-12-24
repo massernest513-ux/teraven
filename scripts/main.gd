@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.2.2"
+const VERSION_LABEL := "BETA 1.2.3"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -21,7 +21,7 @@ const JUMP_BUFFER_DURATION := 0.16
 const COYOTE_DURATION := 0.12
 const CAMERA_PLAYER_SCREEN_Y := 428.0
 const CAMERA_TOP_LIMIT := -340.0
-const DAY_LENGTH := 100.0
+const DAY_LENGTH := 600.0
 const SURFACE_STEP_UP_LIMIT := 12.0
 const CAVE_STEP_UP_LIMIT := 8.0
 const SAVE_PATH := "user://teraven_beta_114_save.cfg"
@@ -78,9 +78,12 @@ var dirty_render_chunk_ids: Array = []
 var terrain_canvas_material: CanvasItemMaterial
 var environment_atlas: Texture2D
 var atlas_keyed_pixel_count := 0
+var atlas_black_keyed_pixel_count := 0
 var sky_gradient_texture: Texture2D
 var sky_gradient_textures: Array = []
 var sky_phase_index := -1
+var sky_gradient_next_texture: Texture2D
+var sky_gradient_blend := 0.0
 var last_rendered_chunks := 0
 var last_rendered_faces := 0
 var draw_stamp := 0
@@ -167,9 +170,14 @@ func prepare_environment_art() -> void:
 			for y in range(atlas_image.get_height()):
 				for x in range(atlas_image.get_width()):
 					var pixel := atlas_image.get_pixel(x, y)
-					if pixel.b > 0.72 and (pixel.b - maxf(pixel.r, pixel.g)) > 0.34:
+					var blue_background := pixel.b > 0.72 and (pixel.b - maxf(pixel.r, pixel.g)) > 0.34
+					var black_background := maxf(pixel.r, maxf(pixel.g, pixel.b)) < 0.045
+					if blue_background or black_background:
 						atlas_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
-						atlas_keyed_pixel_count += 1
+						if blue_background:
+							atlas_keyed_pixel_count += 1
+						else:
+							atlas_black_keyed_pixel_count += 1
 			environment_atlas = ImageTexture.create_from_image(atlas_image)
 	sky_gradient_textures.clear()
 	for i in range(32):
@@ -177,9 +185,9 @@ func prepare_environment_art() -> void:
 		var sky_image := Image.create(1, 64, false, Image.FORMAT_RGBA8)
 		for y in range(64):
 			var t := float(y) / 63.0
-			var color: Color = palette[0].lerp(palette[1], clampf(t / 0.58, 0.0, 1.0))
+			var color: Color = palette[0].lerp(palette[1], smooth_curve(clampf(t / 0.58, 0.0, 1.0)))
 			if t > 0.58:
-				color = palette[1].lerp(palette[2], (t - 0.58) / 0.42)
+				color = palette[1].lerp(palette[2], smooth_curve((t - 0.58) / 0.42))
 			sky_image.set_pixel(0, y, color)
 		sky_gradient_textures.append(ImageTexture.create_from_image(sky_image))
 	sky_phase_index = -1
@@ -222,10 +230,19 @@ func update_sky_gradient() -> void:
 	if sky_gradient_textures.is_empty():
 		return
 	var phase := fposmod(day_clock, DAY_LENGTH) / DAY_LENGTH
-	var next_index := clampi(int(floor(phase * float(sky_gradient_textures.size()))), 0, sky_gradient_textures.size() - 1)
-	if next_index != sky_phase_index:
-		sky_phase_index = next_index
-		sky_gradient_texture = sky_gradient_textures[sky_phase_index]
+	var scaled_phase := phase * float(sky_gradient_textures.size())
+	var current_index := clampi(int(floor(scaled_phase)), 0, sky_gradient_textures.size() - 1)
+	var next_index := (current_index + 1) % sky_gradient_textures.size()
+	sky_gradient_blend = smooth_curve(scaled_phase - floor(scaled_phase))
+	if current_index != sky_phase_index:
+		sky_phase_index = current_index
+		sky_gradient_texture = sky_gradient_textures[current_index]
+	sky_gradient_next_texture = sky_gradient_textures[next_index]
+
+
+func smooth_curve(value: float) -> float:
+	var t := clampf(value, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
 
 
 func daylight_strength() -> float:
@@ -236,12 +253,12 @@ func daylight_strength() -> float:
 	if phase < 0.50:
 		return 1.0
 	if phase < 0.64:
-		return lerpf(1.0, 0.30, (phase - 0.50) / 0.14)
+		return lerpf(1.0, 0.30, smooth_curve((phase - 0.50) / 0.14))
 	if phase < 0.80:
-		return lerpf(0.30, 0.0, (phase - 0.64) / 0.16)
+		return lerpf(0.30, 0.0, smooth_curve((phase - 0.64) / 0.16))
 	if phase < 0.94:
 		return 0.0
-	return lerpf(0.0, 0.18, (phase - 0.94) / 0.06)
+	return lerpf(0.0, 0.18, smooth_curve((phase - 0.94) / 0.06))
 
 func _on_resize() -> void:
 	queue_redraw()
@@ -452,7 +469,7 @@ func new_world(forced_seed: int = -1) -> void:
 	deepest = 0.0
 	drill_level = 1
 	day = 1
-	day_clock = 14.0
+	day_clock = 150.0
 	contract_progress = 0
 	completed = false
 	selected_point = -1
@@ -1332,6 +1349,8 @@ func draw_world() -> void:
 func draw_sky() -> void:
 	if sky_gradient_texture != null:
 		draw_texture_rect(sky_gradient_texture, Rect2(Vector2.ZERO, VIEW), false)
+		if sky_gradient_next_texture != null and sky_gradient_blend > 0.001:
+			draw_texture_rect(sky_gradient_next_texture, Rect2(Vector2.ZERO, VIEW), false, Color(1.0, 1.0, 1.0, sky_gradient_blend))
 	else:
 		draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#52616b"))
 	var phase := fposmod(day_clock, DAY_LENGTH) / DAY_LENGTH
@@ -1480,8 +1499,6 @@ func draw_surface() -> void:
 		var p: Vector2 = tree["pos"]
 		if p.x < camera.x - 130.0 or p.x > camera.x + VIEW.x + 130.0:
 			continue
-		if not tree_is_grounded(tree):
-			continue
 		var scale: float = float(tree["scale"])
 		var trunk_variant := int(tree["trunk_variant"])
 		var root_region: Rect2 = ATLAS_ROOTS_A if trunk_variant == 0 else ATLAS_ROOTS_B
@@ -1531,12 +1548,10 @@ func surface_supported(world_x: float) -> bool:
 	return false
 
 func tree_is_grounded(tree: Dictionary) -> bool:
+	# Trees keep their original root anchor even when the soil faces beneath
+	# them are excavated. The trunk and roots remain visible as part of the world.
 	var p: Vector2 = tree["pos"]
-	if absf(p.y - surface_y(p.x)) > 10.0:
-		return false
-	if not surface_supported(p.x):
-		return false
-	return surface_supported(p.x - 5.0) or surface_supported(p.x + 5.0)
+	return absf(p.y - surface_y(p.x)) <= 10.0
 
 func draw_grass_blade(blade: Dictionary) -> void:
 	var root: Vector2 = blade["pos"]
