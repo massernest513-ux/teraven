@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   export:
@@ -68,3 +68,23 @@ jobs:
           path: dist/TERAVEN.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish TERAVEN beta 1.1.1 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.1.1')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta-1.1.1
+          name: TERAVEN beta 1.1.1
+          body: |
+            **TERAVEN beta 1.1.1**
+
+            First public beta release. Version format:
+            - First number: global changes.
+            - Second number: small changes.
+            - Third number: fixes to small changes.
+
+            Windows x64 build. Procedural side-view world with random Delaunay terrain, vertex-based digging, settlements, resources, anomalies and deterministic world seeds.
+          prerelease: true
+          make_latest: false
+          files: build/TERAVEN.exe
+          fail_on_unmatched_files: true
