@@ -69,14 +69,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.1.4 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.1.4')
+      - name: Publish TERAVEN beta 1.2.1 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.2.1')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.1.4
-          name: TERAVEN beta 1.1.4
+          tag_name: beta-1.2.1
+          name: TERAVEN beta 1.2.1
           body: |
-            **TERAVEN beta 1.1.4**
+            **TERAVEN beta 1.2.1**
 
             Cave, character and environment overhaul. Version format:
             - First number: global changes.
