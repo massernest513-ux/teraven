@@ -30,7 +30,7 @@ func _run() -> void:
 	if not _check(game.screen == "title", "title screen did not show"):
 		quit(1)
 		return
-	if not _check(game.seed_input == "" and game.seed_editing == false, "seed entry was not initialized"):
+	if not _check(game.seed_input == str(game.seed_value) and game.seed_editing == false, "seed entry was not initialized"):
 		quit(1)
 		return
 	if not _check(game.title_art != null, "menu world preview fallback asset missing"):
@@ -45,6 +45,27 @@ func _run() -> void:
 				quit(1)
 				return
 	if not _check(Rect2(225, 276, 305, 32).intersects(menu_rects[0]) == false, "seed field overlaps first button"):
+		quit(1)
+		return
+	var hud_rects: Array[Rect2] = [
+		Rect2(890, 12, 110, 56), Rect2(1010, 12, 130, 56), Rect2(1150, 12, 120, 56)
+	]
+	for i in range(hud_rects.size()):
+		for j in range(i + 1, hud_rects.size()):
+			if not _check(not hud_rects[i].intersects(hud_rects[j]), "HUD buttons overlap"):
+				quit(1)
+				return
+	var font: Font = ThemeDB.fallback_font
+	if not _check(font.get_string_size("BETA 1.1.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+		quit(1)
+		return
+	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
+		quit(1)
+		return
+	if not _check(font.get_string_size("В ГЛАВНОЕ МЕНЮ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 342.0, "pause button text is clipped"):
+		quit(1)
+		return
+	if not _check(font.get_string_size("Удалить ближайшую точку и её связи", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= 340.0, "help description is clipped"):
 		quit(1)
 		return
 	if not _check(game.points.size() > 33000, "expanded random point cloud too small"):
