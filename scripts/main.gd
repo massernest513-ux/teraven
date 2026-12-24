@@ -396,47 +396,29 @@ func add_face(a_id: int, b_id: int, c_id: int) -> void:
 	if depth > 1750.0:
 		hardness = 3
 
-	var base := face_color(center)
-	var vertex_colors := PackedColorArray([
-		base.lightened(rng.randf_range(0.015, 0.075)),
-		base.darkened(rng.randf_range(0.005, 0.055)),
-		base.lerp(Color("#d1a477"), rng.randf_range(0.01, 0.055))
-	])
-
-	var specks: Array = []
-	for i in range(rng.randi_range(4, 8)):
-		var pos := random_triangle_point(a, b, c)
-		specks.append({
-			"pos": pos,
-			"radius": rng.randf_range(0.28, 0.95),
-			"light": rng.randf() < 0.38,
-			"alpha": rng.randf_range(0.18, 0.58)
-		})
-
-	var grain_lines: Array = []
-	for i in range(rng.randi_range(1, 3)):
-		var start := random_triangle_point(a, b, c)
-		var finish := start + Vector2(rng.randf_range(-2.4, 2.4), rng.randf_range(-1.8, 1.8))
-		grain_lines.append({
-			"a": start,
-			"b": finish,
-			"light": rng.randf() < 0.48,
-			"width": rng.randf_range(0.25, 0.55)
-		})
-
 	var face_id := faces.size()
+	var specks := PackedVector2Array()
+	var grain_lines: Array = []
+	if face_id % 5 == 0:
+		specks.append(random_triangle_point(a, b, c))
+	if face_id % 13 == 0:
+		var grain_start := random_triangle_point(a, b, c)
+		var grain_end := grain_start + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-1.4, 1.4))
+		grain_lines.append({"a": grain_start, "b": grain_end, "light": rng.randf() < 0.5})
+
 	var ids := PackedInt32Array([a_id, b_id, c_id])
 	faces.append({
 		"id": face_id,
 		"vertices": ids,
 		"points": tri_points,
 		"center": center,
-		"color": base,
-		"vertex_colors": vertex_colors,
+		"color": face_color(center),
 		"depth": depth,
 		"hardness": hardness,
 		"removed": false,
 		"resource": "",
+		"resource_variant": "",
+		"revealed": false,
 		"amount": 0,
 		"specks": specks,
 		"grain_lines": grain_lines
@@ -495,15 +477,33 @@ func make_towns() -> void:
 func make_deposits() -> void:
 	var placed := 0
 	var attempts := 0
-	while placed < 3200 and attempts < 80000:
+	while placed < 1550 and attempts < 60000:
 		attempts += 1
 		var face_id := rng.randi_range(0, faces.size() - 1)
 		var face: Dictionary = faces[face_id]
 		var depth: float = face["depth"]
-		if face["resource"] != "" or depth < 110.0 or depth > 2650.0:
+		if face["resource"] != "" or depth < 150.0 or depth > 2750.0:
 			continue
-		face["resource"] = "ore" if rng.randf() < 0.66 else "oil"
-		face["amount"] = rng.randi_range(1, 3)
+		if rng.randf() < 0.78:
+			face["resource"] = "ore"
+			var roll := rng.randi_range(0, 999)
+			var variant := "copper"
+			if roll >= 410 and roll < 720:
+				variant = "iron"
+			elif roll >= 720 and roll < 855:
+				variant = "quartz"
+			elif roll >= 855 and roll < 940:
+				variant = "cobalt"
+			elif roll >= 940 and roll < 985:
+				variant = "silver"
+			elif roll >= 985:
+				variant = "gold"
+			face["resource_variant"] = variant
+			face["amount"] = rng.randi_range(1, 2) if variant in ["silver", "gold"] else rng.randi_range(1, 3)
+		else:
+			face["resource"] = "oil"
+			face["amount"] = rng.randi_range(1, 2)
+		face["revealed"] = false
 		faces[face_id] = face
 		placed += 1
 
@@ -1006,7 +1006,6 @@ func draw_ridges() -> void:
 	]), Color("#455957"))
 
 func draw_terrain() -> void:
-	# Only visit buckets intersecting the camera. This keeps the larger world inexpensive to render.
 	var bx0 := clampi(int(floor(camera.x / BUCKET_SIZE)) - 1, 0, BUCKET_COLS - 1)
 	var bx1 := clampi(int(floor((camera.x + VIEW.x) / BUCKET_SIZE)) + 1, 0, BUCKET_COLS - 1)
 	var by0 := clampi(int(floor(camera.y / BUCKET_SIZE)) - 1, 0, BUCKET_ROWS - 1)
@@ -1023,77 +1022,69 @@ func draw_terrain() -> void:
 				if face["removed"]:
 					continue
 				var poly: PackedVector2Array = face["points"]
-				var colors: PackedColorArray = face["vertex_colors"]
-				draw_polygon(poly, colors)
+				draw_colored_polygon(poly, face["color"])
 
-				# Fine, low-contrast boundaries define the geology without looking like a wireframe.
-				draw_polyline(
-					PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]),
-					alpha(Color("#4b3428"), 0.45), 0.65
-				)
+				if (int(face_id) % 5) == 0:
+					var specks: PackedVector2Array = face["specks"]
+					for speck_pos in specks:
+						draw_circle(speck_pos, 0.48, alpha(Color("#ead0a5"), 0.28))
+				if (int(face_id) % 13) == 0:
+					for grain in face["grain_lines"]:
+						var grain_color := Color("#d8ad7b") if grain["light"] else Color("#5d402c")
+						draw_line(grain["a"], grain["b"], alpha(grain_color, 0.18), 0.38)
 
-				for grain in face["grain_lines"]:
-					var grain_color := Color("#d8ad7b") if grain["light"] else Color("#5d402c")
-					draw_line(grain["a"], grain["b"], alpha(grain_color, 0.42), float(grain["width"]))
-				for speck in face["specks"]:
-					var speck_color := Color("#e7c39a") if speck["light"] else Color("#503a2b")
-					draw_circle(speck["pos"], float(speck["radius"]), alpha(speck_color, float(speck["alpha"])))
+				# Deposits stay invisible until excavation opens a nearby face.
+				if face["revealed"]:
+					var center: Vector2 = face["center"]
+					if face["resource"] == "ore":
+						var variant := String(face["resource_variant"])
+						var mineral_color: Color = MINERAL_COLORS.get(variant, Color("#888477"))
+						draw_line(center + Vector2(-3.0, 1.0), center + Vector2(3.0, -1.0), alpha(mineral_color, 0.32), 1.0)
+						draw_circle(center, 0.8, alpha(mineral_color.lightened(0.2), 0.36))
+					elif face["resource"] == "oil":
+						draw_line(center + Vector2(-2.5, 0.5), center + Vector2(2.5, -0.5), alpha(Color("#282735"), 0.38), 1.0)
 
-				var center: Vector2 = face["center"]
-				if face["resource"] == "ore":
-					draw_circle(center, 4.5, alpha(Color("#58c7c9"), 0.16))
-					draw_colored_polygon(PackedVector2Array([
-						center + Vector2(0.0, -4.0), center + Vector2(3.5, -0.5),
-						center + Vector2(1.0, 3.5), center + Vector2(-3.0, 1.5)
-					]), Color("#9fe4df"))
-				elif face["resource"] == "oil":
-					draw_circle(center, 3.6, Color("#282735"))
-					draw_circle(center, 1.6, Color("#8c86b2"))
-
-	var point_rect := Rect2(camera - Vector2(3.0, 3.0), VIEW + Vector2(6.0, 6.0))
-	var x_min := maxf(0.0, camera.x - 3.0)
-	var x_max := minf(WORLD_W, camera.x + VIEW.x + 3.0)
-	for id in range(points.size()):
-		if points[id].x < x_min or points[id].x > x_max:
-			continue
-		if point_alive[id] != 0 and point_rect.has_point(points[id]):
-			draw_circle(points[id], 0.55, alpha(Color("#3d2c22"), 0.46))
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
 		draw_arc(points[selected_point], 7.0 + sin(anim * 7.0) * 0.8, 0.0, TAU, 24, Color("#fff1c8"), 1.1)
 
 func draw_surface() -> void:
-	# The foreground soil strip is drawn after the houses. It covers their feet on curved hillsides.
-	for i in range(surface.size() - 1):
+	var first := clampi(int(floor((camera.x - 24.0) / SURFACE_STEP)), 0, surface.size() - 2)
+	var last := clampi(int(ceil((camera.x + VIEW.x + 24.0) / SURFACE_STEP)), first + 1, surface.size() - 1)
+
+	for i in range(first, last):
 		if point_alive[i] == 0 or point_alive[i + 1] == 0:
 			continue
 		if not point_links[i].has(i + 1):
 			continue
 		var a: Vector2 = surface[i]
 		var b: Vector2 = surface[i + 1]
-		var quad := PackedVector2Array([
-			a, b, b + Vector2(0.0, 18.0), a + Vector2(0.0, 18.0)
+		var soil_quad := PackedVector2Array([
+			a, b, b + Vector2(0.0, TURF_SOIL_DEPTH), a + Vector2(0.0, TURF_SOIL_DEPTH)
 		])
-		draw_polygon(quad, PackedColorArray([
-			Color("#9d7754"), Color("#8c694b"), Color("#76543d"), Color("#876044")
+		draw_colored_polygon(soil_quad, Color("#896448"))
+
+		# A solid green-brown sod ribbon fills the entire top edge.
+		var turf_quad := PackedVector2Array([
+			a + Vector2(0.0, -1.3),
+			b + Vector2(0.0, -1.3),
+			b + Vector2(0.0, TURF_BAND_HEIGHT),
+			a + Vector2(0.0, TURF_BAND_HEIGHT)
+		])
+		draw_polygon(turf_quad, PackedColorArray([
+			Color("#40583a"), Color("#506943"), Color("#3d5738"), Color("#314a34")
 		]))
-		draw_line(a, b, Color("#293c31"), 5.2)
-		draw_line(a + Vector2(0.0, -1.2), b + Vector2(0.0, -1.2), Color("#83945b"), 2.2)
+		draw_line(a + Vector2(0.0, -1.5), b + Vector2(0.0, -1.5), Color("#263d30"), 1.8)
+		draw_line(a + Vector2(0.0, 0.2), b + Vector2(0.0, 0.2), alpha(Color("#8d9c58"), 0.62), 1.2)
 
-	# Grass blades are fixed at generation time, so procedural texture never flickers.
-	for blade in grass_blades:
-		var point_id: int = blade["point_id"]
-		if point_alive[point_id] == 0:
-			continue
-		var p: Vector2 = blade["pos"]
-		if p.x < camera.x - 10.0 or p.x > camera.x + VIEW.x + 10.0:
-			continue
-		var h: float = blade["height"]
-		var lean: float = blade["lean"]
-		var tone: float = blade["tone"]
-		var blade_color := Color("#344c32").lerp(Color("#9ca969"), tone * 0.64)
-		draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.76), 0.8)
+		if i < grass_blades_by_point.size():
+			for blade in grass_blades_by_point[i]:
+				var p: Vector2 = blade["pos"]
+				var h: float = blade["height"]
+				var lean: float = blade["lean"]
+				var tone: float = blade["tone"]
+				var blade_color := Color("#48633d").lerp(Color("#91a45b"), tone * 0.45)
+				draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.52), 0.7)
 
-	# Layered canopy clusters, bark grooves and small branch highlights.
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
 		if p.x < camera.x - 100.0 or p.x > camera.x + VIEW.x + 100.0:
