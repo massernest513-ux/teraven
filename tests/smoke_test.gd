@@ -62,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.2.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.3.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -399,6 +399,26 @@ func _run() -> void:
 		game.player = anomaly["pos"]
 		game.scan_anomaly()
 	if not _check(game.completed and game.screen == "ending", "campaign ending did not trigger"):
+		quit(1)
+		return
+
+	# Fog-of-war should uncover nearby earth permanently and keep it across saves.
+	game.player = Vector2(game.WORLD_W * 0.5, game.surface_y(game.WORLD_W * 0.5) + 240.0)
+	game.fog_revealed.fill(0)
+	var fog_col := clampi(int(floor(game.player.x / game.FOG_CELL_SIZE)), 0, game.FOG_COLS - 1)
+	var fog_row := clampi(int(floor(game.player.y / game.FOG_CELL_SIZE)), 0, game.FOG_ROWS - 1)
+	var nearby_fog_id: int = game.fog_cell_id(fog_col, fog_row)
+	if not _check(game.update_fog_reveal(), "nearby fog did not uncover when explorer approached"):
+		quit(1)
+		return
+	if not _check(game.fog_revealed[nearby_fog_id] == 1, "nearby fog cell was not permanently marked as explored"):
+		quit(1)
+		return
+	var distant_fog_id: int = game.fog_cell_id(0, 0)
+	if not _check(game.fog_revealed[distant_fog_id] == 0, "fog was removed outside the explorer's discovery radius"):
+		quit(1)
+		return
+	if not _check(game.fog_cell_polygon(fog_col, fog_row).size() >= 10, "fog veil was not generated as an irregular flowing shape"):
 		quit(1)
 		return
 
