@@ -250,7 +250,7 @@ func new_world(forced_seed: int = -1) -> void:
 	make_deposits()
 	make_anomalies()
 	make_trees()
-	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - PLAYER_H - 2.0)
+	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - float(PLAYER_H - 1))
 	camera = Vector2(clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x), 0.0)
 	seed_input = str(seed_value)
 	notice = "Долина создана · seed %d · удаляй вершины, чтобы обрушать грани." % seed_value
@@ -1229,7 +1229,6 @@ func draw_grass_blade(blade: Dictionary) -> void:
 	var width: float = float(blade.get("width", 1.0))
 	var tip := root + Vector2(lean, -height)
 	var middle := root.lerp(tip, 0.62) + Vector2(lean * 0.12, -0.3)
-	var side := Vector2(0.0, 0.0)
 	var base_left := root + Vector2(-width, 0.2)
 	var base_right := root + Vector2(width, 0.2)
 	var mid_left := middle + Vector2(-width * 0.54, 0.0)
@@ -1390,14 +1389,6 @@ func draw_anomalies() -> void:
 		for k in range(4):
 			var angle: float = phase + float(k) * TAU / 4.0
 			draw_circle(p + Vector2(cos(angle), sin(angle)) * 29.0, 2.5, col)
-
-
-func draw_ellipse_shadow(center: Vector2, radius: Vector2, color: Color) -> void:
-	var ellipse := PackedVector2Array()
-	for i in range(13):
-		var angle := TAU * float(i) / 12.0
-		ellipse.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
-	draw_colored_polygon(ellipse, color)
 
 
 func draw_player() -> void:
