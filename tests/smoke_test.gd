@@ -295,6 +295,19 @@ func _run() -> void:
 	if not _check(game.point_alive[target] != 0 and game.faces[persistent_face]["mined"], "mined face state or mesh topology was not restored"):
 		quit(1)
 		return
+	var mined_center: Vector2 = game.faces[persistent_face]["center"]
+	if not _check(not game.solid_at(mined_center), "mined cave face still blocks the explorer"):
+		quit(1)
+		return
+	# Force a camera view below the surface so the underground backing, lantern,
+	# mined-face palette, tree support checks and cave renderer are exercised.
+	var cave_x: float = game.WORLD_W * 0.5
+	game.player = Vector2(cave_x, game.surface_y(cave_x) + 300.0)
+	game.camera = Vector2(clampf(cave_x - 640.0, 0.0, game.WORLD_W - game.VIEW.x), game.player.y - 400.0)
+	game.screen = "game"
+	game.queue_redraw()
+	await process_frame
+	await process_frame
 	game.start_game()
 	if not _check(game.screen == "game" and game.dug_faces == 0, "new expedition did not reset excavation"):
 		quit(1)
