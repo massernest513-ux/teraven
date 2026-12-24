@@ -45,6 +45,8 @@ var point_faces: Array = []
 var point_links: Array = []
 var faces: Array = []
 var buckets: Array = []
+var face_draw_stamp := PackedInt32Array()
+var draw_stamp := 0
 var surface := PackedVector2Array()
 var surface_heights: Array = []
 var trees: Array = []
@@ -373,6 +375,8 @@ func make_mesh() -> void:
 		if absf(cross(b - a, c - a)) < 4.0:
 			continue
 		add_face(a_id, b_id, c_id)
+	face_draw_stamp.resize(faces.size())
+	face_draw_stamp.fill(0)
 	build_buckets()
 
 func face_color(center: Vector2) -> Color:
@@ -1079,14 +1083,17 @@ func draw_terrain() -> void:
 	var bx1 := clampi(int(floor((camera.x + VIEW.x) / BUCKET_SIZE)) + 1, 0, BUCKET_COLS - 1)
 	var by0 := clampi(int(floor(camera.y / BUCKET_SIZE)) - 1, 0, BUCKET_ROWS - 1)
 	var by1 := clampi(int(floor((camera.y + VIEW.y) / BUCKET_SIZE)) + 1, 0, BUCKET_ROWS - 1)
-	var drawn_faces: Dictionary = {}
+	draw_stamp += 1
+	if draw_stamp >= 2000000000:
+		draw_stamp = 1
+		face_draw_stamp.fill(0)
 
 	for by in range(by0, by1 + 1):
 		for bx in range(bx0, bx1 + 1):
 			for face_id in buckets[by * BUCKET_COLS + bx]:
-				if drawn_faces.has(face_id):
+				if face_draw_stamp[face_id] == draw_stamp:
 					continue
-				drawn_faces[face_id] = true
+				face_draw_stamp[face_id] = draw_stamp
 				var face: Dictionary = faces[face_id]
 				if face["removed"]:
 					continue
