@@ -298,7 +298,7 @@ func _run() -> void:
 
 	var target := -1
 	for id in range(game.points.size()):
-		if game.point_alive[id] != 0 and game.point_faces[id].size() >= 3:
+		if game.point_alive[id] != 0 and game.point_faces[id].size() >= 3 and absf(game.points[id].y - game.surface_y(game.points[id].x)) < 26.0:
 			var soft := true
 			for face_id in game.point_faces[id]:
 				if game.faces[face_id]["hardness"] > 1:
@@ -321,6 +321,9 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.point_links[target].size() == original_link_count, "mining destroyed the mesh topology"):
+		quit(1)
+		return
+	if not _check(game.tree_is_grounded(anchored_tree), "tree disappeared when soil beneath its anchored root was mined"):
 		quit(1)
 		return
 	if not _check(game.tree_is_grounded(anchored_tree), "tree disappeared when soil beneath its anchored root was mined"):
