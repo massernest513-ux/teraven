@@ -14,7 +14,8 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 - Every triangular face has a subtle three-point color gradient, independent brown mineral tint, fine grain streaks, and tiny scattered flecks.
 - Grass blades are individually tapered shapes; tree crowns use irregular leafy silhouettes and leaf highlights; clouds use layered, broken silhouettes. All are drawn procedurally without downloaded image textures.
 - Mined regions retain their triangles in the mesh, recolored slate-grey and made passable. A dark underground backing with sediment seams prevents caves from opening onto the sky.
-- Tree trunks and foliage are only drawn while the ground beneath them still supports them. The title scene is a still illustration rather than a moving game simulation.
+- Tree trunks and foliage are only drawn while solid soil remains directly beneath the trunk root. The title scene is a still illustration rather than a moving game simulation.
+- A soft, layered lantern falloff lights nearby cave surfaces around the explorer.
 - Houses rotate to match the local terrain slope. A foreground soil lip is drawn after the buildings, so curved hillsides can cover their foundations.
 - Settlement name labels have been removed.
 - The Windows executable uses its own TERAVEN .ico, not the Godot editor icon.
@@ -23,7 +24,7 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 
 - Aim toward nearby soil to mine the connected triangular layer. Mined faces remain visible as grey cave surfaces while becoming passable.
 - Explore ore, oil and anomalies, trade with settlements, talk to residents and upgrade the drill.
-- Saving preserves the removed vertices and uncovered anomalies.
+- Saving preserves mined faces and exposed anomalies. Beta 1.1.3 saves are migrated automatically into the retained-triangle format.
 
 ## Controls
 
@@ -46,7 +47,7 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 
 ## Validation
 
-The Windows workflow imports the project, validates the dense random point cloud and small average face area, checks brown gradient face materials and decorative grain, verifies slope-aware settlements, tests mining and neighbor-link removal, checks resources/anomalies and save persistence, launches the game, and exports the Windows executable.
+The Windows workflow imports the project, validates the dense random point cloud and face materials, checks the static title scene and grass geometry, tests that excavation retains mesh vertices and links while making mined faces passable, exercises cave rendering and rejects invalid decorative polygons, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
 
 
 ## Versioning
@@ -63,10 +64,12 @@ The version is displayed in the main menu and the in-game HUD, and is embedded i
 ## beta 1.1.4
 
 - Mining no longer deletes mesh vertices or triangles. Excavated faces are recolored slate-grey and become passable; save files preserve mined face IDs.
-- Added a dark underground backdrop and sediment seams so cavities do not reveal the surface sky.
+- Added a dark underground backing, sediment seams and soft lantern falloff so cavities do not reveal the surface sky and mined walls gain depth.
 - Added a walk cycle, arm swing, jump pose and short pickaxe swing. Removed the character's floating bob and ground shadow, and aligned the feet with the collision body.
-- Replaced circular tree blobs with procedurally layered foliage and leaf details. Trees disappear when their root loses ground support.
+- Replaced circular tree blobs with procedurally layered foliage and leaf details. Trees disappear when their exact trunk root loses ground support.
 - Replaced short grass strokes with tapered grass blades and reduced the solid turf strip. Reworked cloud silhouettes and froze title-screen world animation.
+- Added a bent-leg jump pose and arm movement while keeping the explorer's feet aligned to the ground without a detached shadow.
+- Beta 1.1.3 saves migrate automatically: mined vertices become persistent grey cave faces while resources, day and player progress are retained.
 - Redesigned the HUD and title screen with clearer hierarchy, restrained colors and compact field-journal styling.
 
 ## beta 1.1.3
