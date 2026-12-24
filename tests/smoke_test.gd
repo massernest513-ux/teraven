@@ -216,6 +216,10 @@ func _run() -> void:
 	if not _check(game.point_links[target].size() == original_link_count, "mining destroyed the mesh topology"):
 		quit(1)
 		return
+	var unsupported_tree := {"pos": game.points[target]}
+	if not _check(not game.tree_is_grounded(unsupported_tree), "tree remained visible after its root soil was mined"):
+		quit(1)
+		return
 	for face_id in affected:
 		if not _check(game.faces[face_id]["mined"], "an incident face was not recolored as mined"):
 			quit(1)
