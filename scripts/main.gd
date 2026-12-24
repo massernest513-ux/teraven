@@ -326,6 +326,7 @@ func make_surface() -> void:
 		noise_knots.append(rng.randf_range(-1.0, 1.0))
 	grass_blades_by_point.clear()
 	grass_blades.clear()
+	grass_patches.clear()
 	var x := 0.0
 	while x <= WORLD_W + 0.01:
 		var knot_pos := x / (WORLD_W / 33.0)
@@ -354,6 +355,13 @@ func make_surface() -> void:
 				local_blades.append(blade)
 				grass_blades.append(blade)
 		grass_blades_by_point.append(local_blades)
+		if point_id % 4 == 0 and rng.randf() < 0.76:
+			grass_patches.append({
+				"pos": point + Vector2(rng.randf_range(-6.0, 6.0), 0.0),
+				"scale": rng.randf_range(0.78, 1.22),
+				"variant": rng.randi_range(0, 1),
+				"roots": rng.randf() < 0.52
+			})
 		x += SURFACE_STEP
 
 func surface_angle(world_x: float) -> float:
@@ -523,14 +531,21 @@ func link_points(a: int, b: int) -> void:
 
 func build_buckets() -> void:
 	buckets.clear()
+	render_chunk_faces.clear()
+	render_chunk_meshes.clear()
+	render_chunk_dirty.resize(BUCKET_COLS * BUCKET_ROWS)
+	render_chunk_dirty.fill(0)
+	dirty_render_chunk_ids.clear()
 	for i in range(BUCKET_COLS * BUCKET_ROWS):
 		buckets.append([])
+		render_chunk_faces.append([])
+		render_chunk_meshes.append(null)
 	for face in faces:
-		var p: PackedVector2Array = face["points"]
-		var min_x := minf(p[0].x, minf(p[1].x, p[2].x))
-		var max_x := maxf(p[0].x, maxf(p[1].x, p[2].x))
-		var min_y := minf(p[0].y, minf(p[1].y, p[2].y))
-		var max_y := maxf(p[0].y, maxf(p[1].y, p[2].y))
+		var face_points: PackedVector2Array = face["points"]
+		var min_x := minf(face_points[0].x, minf(face_points[1].x, face_points[2].x))
+		var max_x := maxf(face_points[0].x, maxf(face_points[1].x, face_points[2].x))
+		var min_y := minf(face_points[0].y, minf(face_points[1].y, face_points[2].y))
+		var max_y := maxf(face_points[0].y, maxf(face_points[1].y, face_points[2].y))
 		var x0 := clampi(int(floor(min_x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
 		var x1 := clampi(int(floor(max_x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
 		var y0 := clampi(int(floor(min_y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
@@ -538,7 +553,65 @@ func build_buckets() -> void:
 		for by in range(y0, y1 + 1):
 			for bx in range(x0, x1 + 1):
 				buckets[by * BUCKET_COLS + bx].append(int(face["id"]))
+		var center: Vector2 = face["center"]
+		var render_bx := clampi(int(floor(center.x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
+		var render_by := clampi(int(floor(center.y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
+		render_chunk_faces[render_by * BUCKET_COLS + render_bx].append(int(face["id"]))
+	for chunk_id in range(render_chunk_faces.size()):
+		rebuild_render_chunk(chunk_id)
 
+
+func rebuild_render_chunk(chunk_id: int) -> void:
+	if chunk_id < 0 or chunk_id >= render_chunk_faces.size():
+		return
+	var face_ids: Array = render_chunk_faces[chunk_id]
+	render_chunk_dirty[chunk_id] = 0
+	if face_ids.is_empty():
+		render_chunk_meshes[chunk_id] = null
+		return
+	var chunk_x := chunk_id % BUCKET_COLS
+	var chunk_y := int(chunk_id / BUCKET_COLS)
+	var origin := Vector2(float(chunk_x) * BUCKET_SIZE, float(chunk_y) * BUCKET_SIZE)
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	vertices.resize(face_ids.size() * 3)
+	colors.resize(face_ids.size() * 3)
+	var vertex_index := 0
+	for face_id in face_ids:
+		var face: Dictionary = faces[face_id]
+		var polygon: PackedVector2Array = face["points"]
+		var color: Color = mined_face_color(face) if face["mined"] else face["color"]
+		for point in polygon:
+			vertices[vertex_index] = Vector3(point.x - origin.x, point.y - origin.y, 0.0)
+			colors[vertex_index] = color
+			vertex_index += 1
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if mesh.get_surface_count() > 0 and terrain_canvas_material != null:
+		mesh.surface_set_material(0, terrain_canvas_material)
+	render_chunk_meshes[chunk_id] = mesh
+
+
+func mark_render_chunk_dirty(face_id: int) -> void:
+	if face_id < 0 or face_id >= faces.size():
+		return
+	var center: Vector2 = faces[face_id]["center"]
+	var bx := clampi(int(floor(center.x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
+	var by := clampi(int(floor(center.y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
+	var chunk_id := by * BUCKET_COLS + bx
+	if chunk_id < render_chunk_dirty.size() and render_chunk_dirty[chunk_id] == 0:
+		render_chunk_dirty[chunk_id] = 1
+		dirty_render_chunk_ids.append(chunk_id)
+
+
+func rebuild_dirty_render_chunks() -> void:
+	for chunk_id in dirty_render_chunk_ids:
+		rebuild_render_chunk(int(chunk_id))
+	dirty_render_chunk_ids.clear()
 
 func make_towns() -> void:
 	for town_x in [WORLD_W * 0.18, WORLD_W * 0.50, WORLD_W * 0.82]:
@@ -621,7 +694,8 @@ func make_trees() -> void:
 				"scale": rng.randf_range(0.72, 1.42),
 				"shade": rng.randf_range(0.0, 1.0),
 				"lean": rng.randf_range(-0.12, 0.12),
-				"seed": rng.randi()
+				"seed": rng.randi(),
+				"trunk_variant": rng.randi_range(0, 1)
 			})
 
 func solid_at(p: Vector2) -> bool:
