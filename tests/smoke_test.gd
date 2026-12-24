@@ -17,7 +17,8 @@ func _run() -> void:
 		return
 	var icon_tex := load("res://assets/teraven_icon.svg")
 	var splash_tex := load("res://assets/teraven_splash.svg")
-	if not _check(icon_tex is Texture2D and splash_tex is Texture2D, "visual assets did not import"):
+	var cloud_atlas := load("res://cloud.png")
+	if not _check(icon_tex is Texture2D and splash_tex is Texture2D and cloud_atlas is Texture2D, "visual assets did not import"):
 		quit(1)
 		return
 	var packed := load("res://scenes/main.tscn") as PackedScene
@@ -61,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.1.4", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.2.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -86,6 +87,56 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.surface.size() > 1000, "high-resolution surface contour missing"):
+		quit(1)
+		return
+	if not _check(game.environment_atlas != null and game.sky_gradient_texture != null, "cloud atlas or cached sky texture failed to initialize"):
+		quit(1)
+		return
+	var atlas_image: Image = game.environment_atlas.get_image()
+	if not _check(atlas_image.get_width() == 588 and atlas_image.get_height() == 474, "cloud atlas dimensions changed unexpectedly"):
+		quit(1)
+		return
+	if not _check(atlas_image.get_pixel(587, 473).a < 0.05, "blue atlas key color was not made transparent"):
+		quit(1)
+		return
+	if not _check(game.grass_patches.size() > 100, "layered grass sprite cache is too sparse"):
+		quit(1)
+		return
+	if not _check(game.PLAYER_W < 8.0, "player collision width was not tightened to the drawn silhouette"):
+		quit(1)
+		return
+	if not _check(game.render_chunk_faces.size() == game.BUCKET_COLS * game.BUCKET_ROWS, "render chunk grid was not created"):
+		quit(1)
+		return
+	var chunk_faces := 0
+	var live_mesh_chunks := 0
+	for chunk_id in range(game.render_chunk_faces.size()):
+		chunk_faces += game.render_chunk_faces[chunk_id].size()
+		if game.render_chunk_meshes[chunk_id] != null:
+			live_mesh_chunks += 1
+	if not _check(chunk_faces == game.faces.size() and live_mesh_chunks > 200, "terrain faces were not batched into persistent chunk meshes"):
+		quit(1)
+		return
+	# Exercise an upward-facing surface segment without jumping. The collision
+	# solver should follow the ground rather than collide with the hill as a wall.
+	var uphill_x := -1.0
+	for i in range(8, game.surface.size() - 8):
+		var candidate_x: float = game.surface[i].x
+		if game.surface_y(candidate_x + 4.0) < game.surface_y(candidate_x) - 0.25 and game.surface_supported(candidate_x) and game.surface_supported(candidate_x + 4.0):
+			uphill_x = candidate_x
+			break
+	if not _check(uphill_x >= 0.0, "no supported uphill surface segment was found"):
+		quit(1)
+		return
+	game.player = Vector2(uphill_x, game.surface_y(uphill_x) - float(game.PLAYER_H - 1))
+	game.velocity = Vector2(120.0, 0.0)
+	game.grounded = true
+	game._physics(0.02)
+	if not _check(game.player.x > uphill_x and game.grounded, "explorer failed to walk uphill without jumping"):
+		quit(1)
+		return
+	var expected_ground_y: float = game.surface_y(game.player.x) - float(game.PLAYER_H - 1)
+	if not _check(absf(game.player.y - expected_ground_y) < 1.0, "explorer feet detached from the uphill surface"):
 		quit(1)
 		return
 
