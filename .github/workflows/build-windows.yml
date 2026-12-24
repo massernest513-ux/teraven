@@ -1,0 +1,32 @@
+name: Build TERAVEN for Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot
+        uses: chickensoftware/godot-ci@v1.5.0
+        with:
+          godot-version: "4.3"
+          export-templates: true
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+      - name: Export Windows executable
+        run: godot --headless --path . --export-release "Windows Desktop" build/TERAVEN.exe
+      - name: Package executable
+        run: |
+          mkdir -p dist
+          cp build/TERAVEN.exe dist/
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TERAVEN-Windows
+          path: dist/TERAVEN.exe
+          retention-days: 30
