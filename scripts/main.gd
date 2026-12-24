@@ -1030,6 +1030,7 @@ func draw_world() -> void:
 	draw_ridges()
 	draw_underground_backdrop()
 	draw_terrain()
+	draw_cave_lantern()
 	draw_towns()
 	draw_surface()
 	draw_anomalies()
@@ -1293,6 +1294,19 @@ func draw_cloud_mass(center: Vector2, width: float, height: float, seed: int) ->
 		draw_line(Vector2(x, y), Vector2(x + width * 0.07, y - 2.0), alpha(Color("#f0e5ce"), 0.14), 0.7)
 
 
+
+func draw_cave_lantern() -> void:
+	if player.y <= surface_y(player.x) + 52.0:
+		return
+	var light_center := player + Vector2(0.0, -8.0)
+	# Layered low-opacity circles approximate a soft lantern falloff on cave walls.
+	draw_circle(light_center, 176.0, Color(0.67, 0.66, 0.52, 0.025))
+	draw_circle(light_center, 132.0, Color(0.73, 0.72, 0.59, 0.030))
+	draw_circle(light_center, 88.0, Color(0.80, 0.78, 0.65, 0.035))
+	draw_circle(light_center, 46.0, Color(0.87, 0.83, 0.68, 0.045))
+	draw_circle(light_center + aim_direction * 8.0, 9.0, Color(0.91, 0.86, 0.70, 0.035))
+
+
 func draw_underground_backdrop() -> void:
 	if surface.size() < 2:
 		return
@@ -1419,6 +1433,12 @@ func draw_player() -> void:
 	var front_knee := hip + Vector2(3.0 + stride * 0.45, 7.0 - lift)
 	var back_foot := player + Vector2(-5.0 - stride, 16.0)
 	var front_foot := player + Vector2(5.0 + stride, 16.0 - lift)
+	if not grounded:
+		var air_weight := clampf(absf(velocity.y) / 420.0, 0.25, 1.0)
+		back_knee = player + Vector2(-4.0, 5.0 - air_weight * 1.8)
+		front_knee = player + Vector2(4.0, 3.0 + air_weight * 1.5)
+		back_foot = player + Vector2(-8.0, 12.0 - air_weight * 2.0)
+		front_foot = player + Vector2(8.0, 13.0 - air_weight * 1.4)
 	# Rear leg, wrapped trousers and boot.
 	draw_line(hip + Vector2(-2.0, 0.0), back_knee, Color("#35454a"), 3.0)
 	draw_line(back_knee, back_foot, Color("#53605a"), 2.6)
@@ -1455,11 +1475,15 @@ func draw_player() -> void:
 	var arm_swing := stride * 0.72
 	var back_shoulder := chest + Vector2(-3.0 * facing_dir, -1.0)
 	var back_hand := back_shoulder + Vector2(-2.0 * facing_dir + arm_swing, 8.0)
+	if not grounded:
+		back_hand = back_shoulder + Vector2(-4.0 * facing_dir, -4.5)
 	draw_line(back_shoulder, (back_shoulder + back_hand) * 0.5 + Vector2(-1.0, 3.0), Color("#384e4c"), 2.8)
 	draw_line((back_shoulder + back_hand) * 0.5 + Vector2(-1.0, 3.0), back_hand, Color("#b38e70"), 2.0)
 	# Front arm holds the pick. The pick swings on a separate short action animation.
 	var shoulder := chest + Vector2(3.2 * facing_dir, -1.0)
 	var hand := shoulder + Vector2(3.0 * facing_dir + arm_swing * 0.55, 6.5)
+	if not grounded:
+		hand = shoulder + Vector2(4.0 * facing_dir, -5.0)
 	if dig_timer > 0.0:
 		var swing_t := 1.0 - dig_timer / 0.32
 		hand = shoulder + Vector2((5.0 - swing_t * 8.0) * facing_dir, 3.0 + sin(swing_t * PI) * 2.0)
