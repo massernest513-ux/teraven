@@ -51,7 +51,7 @@ func generate_world() -> void:
 			var b := Vector2(px + TRI_SIZE, py + rng.randf_range(-6.0, 6.0))
 			var c := Vector2(px + TRI_SIZE * 0.5, py + TRI_SIZE + rng.randf_range(-7.0, 7.0))
 			var center := (a + b + c) / 3.0
-			var edge := min(center.x - 70.0, WORLD_W + 70.0 - center.x, center.y - 125.0, WORLD_H + 125.0 - center.y)
+			var edge := min(min(center.x - 70.0, WORLD_W + 70.0 - center.x), min(center.y - 125.0, WORLD_H + 125.0 - center.y))
 			var mountain := edge < 45.0 or rng.randf() < 0.055
 			var color: Color = TERRAIN_COLORS[rng.randi_range(0, TERRAIN_COLORS.size() - 1)]
 			if mountain:
@@ -92,21 +92,21 @@ func _draw() -> void:
 		draw_colored_polygon(t.points, t.color)
 		draw_polyline(PackedVector2Array([t.points[0], t.points[1], t.points[2], t.points[0]]), Color("#263b38"), 1.1)
 		if t.mountain:
-			draw_line(t.points[0], t.points[2], Color("#85909b", 0.5), 2.0)
+			draw_line(t.points[0], t.points[2], Color("#85909b").with_alpha(0.5), 2.0)
 	# Atmospheric anomalies: rings, glowing shards and drifting-looking dots.
 	for a in anomalies:
 		var p: Vector2 = a.pos
 		var phase: float = a.phase + Time.get_ticks_msec() / 1200.0
 		var col := [Color("#73e5d4"), Color("#b58cff"), Color("#e8cb73")][a.kind]
-		draw_circle(p, 18 + sin(phase) * 3, Color(col, 0.10))
-		draw_arc(p, 22 + sin(phase) * 4, 0, TAU, 48, Color(col, 0.65), 2.0)
+		draw_circle(p, 18 + sin(phase) * 3, col.with_alpha(0.10))
+		draw_arc(p, 22 + sin(phase) * 4, 0, TAU, 48, col.with_alpha(0.65), 2.0)
 		for k in range(5):
 			var q := p + Vector2(cos(phase + k * TAU / 5), sin(phase + k * TAU / 5)) * (30 + sin(phase * 2 + k) * 5)
 			draw_circle(q, 2.2, col)
 	# Settlements with tiny houses and villagers.
 	for s in settlements:
 		var p: Vector2 = s.pos
-		draw_circle(p, 24, Color("#24332c", 0.45))
+		draw_circle(p, 24, Color("#24332c").with_alpha(0.45))
 		for h in range(s.houses):
 			var hp := p + Vector2((h % 3) * 17 - 16, int(h / 3) * 17 - 7)
 			draw_rect(Rect2(hp, Vector2(12, 10)), Color("#e0c49a"))
@@ -134,7 +134,7 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(42, 67), "TRIANGULAR WORLD / FIELD SURVEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#829a91"))
 	draw_string(ThemeDB.fallback_font, Vector2(870, 37), "ORE  %03d     OIL  %03d     CREDITS  %03d" % [ore_count, oil_count, credits], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#e3d2b0"))
 	draw_string(ThemeDB.fallback_font, Vector2(870, 63), "F1 — NEW WORLD     CLICK — EXTRACT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#91b9b1"))
-	draw_rect(Rect2(42, 650, 1196, 30), Color("#111a21", 0.82))
+	draw_rect(Rect2(42, 650, 1196, 30), Color("#111a21").with_alpha(0.82))
 	draw_string(ThemeDB.fallback_font, Vector2(54, 670), selected_message, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d2ded2"))
 
 func _unhandled_input(event: InputEvent) -> void:
