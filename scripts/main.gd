@@ -446,13 +446,15 @@ func new_world(forced_seed: int = -1) -> void:
 	deepest = 0.0
 	drill_level = 1
 	day = 1
-	day_clock = 0.0
+	day_clock = 14.0
 	contract_progress = 0
 	completed = false
 	selected_point = -1
 	move_target = NO_TARGET
 	velocity = Vector2.ZERO
 	grounded = false
+	jump_buffer_time = 0.0
+	coyote_time = 0.0
 	walk_phase = 0.0
 	walk_weight = 0.0
 	dig_timer = 0.0
@@ -464,7 +466,8 @@ func new_world(forced_seed: int = -1) -> void:
 	make_anomalies()
 	make_trees()
 	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - float(PLAYER_H - 1))
-	camera = Vector2(clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x), 0.0)
+	update_camera()
+	update_sky_gradient()
 	seed_input = str(seed_value)
 	notice = "Долина создана · seed %d · вырабатывай пласты, чтобы открывать шахты." % seed_value
 	queue_redraw()
@@ -1249,9 +1252,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C:
 				talk()
 			KEY_SPACE:
-				if grounded:
-					velocity.y = -JUMP
-					grounded = false
+				jump_buffer_time = JUMP_BUFFER_DURATION
 			KEY_F1:
 				new_world()
 				new_contract()
@@ -1324,12 +1325,31 @@ func draw_sky() -> void:
 		draw_texture_rect(sky_gradient_texture, Rect2(Vector2.ZERO, VIEW), false)
 	else:
 		draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#52616b"))
-	draw_circle(Vector2(1020.0, 180.0), 74.0, Color("#e8c99a"))
-	draw_circle(Vector2(1020.0, 180.0), 108.0, alpha(Color("#e8c99a"), 0.07))
+	var phase := fposmod(day_clock, DAY_LENGTH) / DAY_LENGTH
+	var light := daylight_strength()
+	if phase < 0.64:
+		var sun_progress := clampf(phase / 0.64, 0.0, 1.0)
+		var sun_x := lerpf(-80.0, 1360.0, sun_progress)
+		var sun_y := 280.0 - sin(sun_progress * PI) * 198.0
+		draw_circle(Vector2(sun_x, sun_y), 68.0, alpha(Color("#f0c98e"), 0.10 + light * 0.05))
+		draw_circle(Vector2(sun_x, sun_y), 43.0, Color("#f0c98e").lerp(Color("#d79a79"), 1.0 - light))
+	else:
+		var moon_progress := clampf((phase - 0.64) / 0.36, 0.0, 1.0)
+		var moon_x := lerpf(1360.0, -80.0, moon_progress)
+		var moon_y := 270.0 - sin(moon_progress * PI) * 142.0
+		draw_circle(Vector2(moon_x, moon_y), 33.0, alpha(Color("#cbd9dc"), 0.10))
+		draw_circle(Vector2(moon_x, moon_y), 22.0, Color("#cbd9dc"))
+		draw_circle(Vector2(moon_x + 7.0, moon_y - 4.0), 19.0, Color("#1c2b43"))
+		var star_alpha := 1.0 - light
+		for i in range(28):
+			var star_x := float((i * 197 + 53) % 1260) + 10.0
+			var star_y := float((i * 83 + 29) % 330) + 18.0
+			draw_circle(Vector2(star_x, star_y), 0.7 if i % 3 else 1.1, alpha(Color("#d8e2dd"), star_alpha * 0.68))
 	if environment_atlas != null:
-		draw_texture_rect_region(environment_atlas, Rect2(65.0, 126.0, 360.0, 126.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.90))
-		draw_texture_rect_region(environment_atlas, Rect2(510.0, 90.0, 250.0, 88.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.72))
-		draw_texture_rect_region(environment_atlas, Rect2(875.0, 142.0, 330.0, 116.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.82))
+		var cloud_modulate := Color("#7d899d").lerp(Color.WHITE, light)
+		draw_texture_rect_region(environment_atlas, Rect2(65.0, 126.0, 360.0, 126.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.90))
+		draw_texture_rect_region(environment_atlas, Rect2(510.0, 90.0, 250.0, 88.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.72))
+		draw_texture_rect_region(environment_atlas, Rect2(875.0, 142.0, 330.0, 116.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.82)
 
 func draw_ridges() -> void:
 	var ridge_far := PackedVector2Array([
@@ -1686,11 +1706,12 @@ func draw_anomalies() -> void:
 func draw_player() -> void:
 	# Feet are anchored to the collision body. Only limbs and the torso animate; the
 	# character never bobs upward or casts a detached oval shadow.
-	var stride := sin(walk_phase) * 4.0 * walk_weight
-	var lift := maxf(0.0, cos(walk_phase)) * 2.2 * walk_weight
-	var breath := sin(anim * 2.0) * 0.28
+	var stride := sin(walk_phase) * 3.0 * walk_weight
+	var lift := maxf(0.0, cos(walk_phase)) * 1.5 * walk_weight
+	var breath := sin(anim * 1.7) * 0.18
 	var facing_dir := 1.0 if facing >= 0.0 else -1.0
-	if not grounded:
+	var in_air_pose := not grounded and absf(velocity.y) > 35.0
+	if in_air_pose:
 		stride = 0.0
 		lift = 0.0
 	if move_target != NO_TARGET:
@@ -1701,8 +1722,8 @@ func draw_player() -> void:
 	var front_knee := hip + Vector2(3.0 + stride * 0.45, 7.0 - lift)
 	var back_foot := player + Vector2(-5.0 - stride, 16.0)
 	var front_foot := player + Vector2(5.0 + stride, 16.0 - lift)
-	if not grounded:
-		var air_weight := clampf(absf(velocity.y) / 420.0, 0.25, 1.0)
+	if in_air_pose:
+		var air_weight := clampf(absf(velocity.y) / 520.0, 0.25, 1.0)
 		back_knee = player + Vector2(-4.0, 5.0 - air_weight * 1.8)
 		front_knee = player + Vector2(4.0, 3.0 + air_weight * 1.5)
 		back_foot = player + Vector2(-8.0, 12.0 - air_weight * 2.0)
@@ -1743,14 +1764,14 @@ func draw_player() -> void:
 	var arm_swing := stride * 0.72
 	var back_shoulder := chest + Vector2(-3.0 * facing_dir, -1.0)
 	var back_hand := back_shoulder + Vector2(-2.0 * facing_dir + arm_swing, 8.0)
-	if not grounded:
+	if in_air_pose:
 		back_hand = back_shoulder + Vector2(-4.0 * facing_dir, -4.5)
 	draw_line(back_shoulder, (back_shoulder + back_hand) * 0.5 + Vector2(-1.0, 3.0), Color("#384e4c"), 2.8)
 	draw_line((back_shoulder + back_hand) * 0.5 + Vector2(-1.0, 3.0), back_hand, Color("#b38e70"), 2.0)
 	# Front arm holds the pick. The pick swings on a separate short action animation.
 	var shoulder := chest + Vector2(3.2 * facing_dir, -1.0)
 	var hand := shoulder + Vector2(3.0 * facing_dir + arm_swing * 0.55, 6.5)
-	if not grounded:
+	if in_air_pose:
 		hand = shoulder + Vector2(4.0 * facing_dir, -5.0)
 	if dig_timer > 0.0:
 		var swing_t := 1.0 - dig_timer / 0.32
@@ -2152,8 +2173,7 @@ func load_game() -> bool:
 	dug_faces = int(cfg.get_value("game", "dug_faces", 0))
 	deepest = float(cfg.get_value("game", "deepest", 0.0))
 	player = cfg.get_value("player", "position", player)
-	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
-	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
+	update_camera()
 	if legacy_format:
 		notice = "Старая экспедиция преобразована · шахты сохранены."
 		save_game()
