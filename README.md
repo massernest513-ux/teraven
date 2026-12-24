@@ -1,4 +1,4 @@
-# TERAVEN beta 1.2.1
+# TERAVEN beta 1.2.2
 
 
 ## Project note
@@ -54,7 +54,7 @@ The Windows workflow imports the project, validates the dense random point cloud
 
 ## Versioning
 
-Current version: **beta 1.2.1**
+Current version: **beta 1.2.2**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -63,8 +63,11 @@ Current version: **beta 1.2.1**
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
 
-## beta 1.2.1
+## beta 1.2.2
 
+- Reframed the camera upward so the explorer stays slightly below the viewport center and less of the screen is occupied by the underground mass.
+- Added a complete dawn/day/sunset/night cycle with cached sky palettes, a moving sun/moon and night stars.
+- Reworked surface and cave collision contact, introduced a short step-up helper, coyote time and buffered jumping; softened the explorer's leg cadence to stop rapid foot jitter.
 - Major visual and gameplay pass: persistent excavated cave faces, underground lighting, animated explorer, redesigned procedural foliage, grass and clouds, grounded tree roots, and updated field-journal interface.
 - Mining no longer deletes mesh vertices or triangles. Excavated faces are recolored slate-grey and become passable; save files preserve mined face IDs.
 - Added a dark underground backing, sediment seams and soft lantern falloff so cavities do not reveal the surface sky and mined walls gain depth.
