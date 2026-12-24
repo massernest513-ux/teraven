@@ -1104,7 +1104,7 @@ func draw_surface() -> void:
 	var turf_bottom := PackedVector2Array()
 
 	for i in range(first, last + 1):
-		var connected := i < last and point_alive[i] != 0 and point_alive[i + 1] != 0 and point_links[i].has(i + 1)
+		var connected: bool = i < last and point_alive[i] != 0 and point_alive[i + 1] != 0 and point_links[i].has(i + 1)
 		if connected:
 			var a: Vector2 = surface[i]
 			var b: Vector2 = surface[i + 1]
