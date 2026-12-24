@@ -180,7 +180,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _physics(delta: float) -> void:
-	var near_surface := player.y < surface_y(player.x) + 8.0
+	var near_surface := player.y <= surface_y(player.x) - float(PLAYER_H - 1) + 4.0
 	var next_x := player.x + velocity.x * delta
 	if near_surface and grounded and surface_supported(next_x):
 		player.x = next_x
@@ -1407,8 +1407,8 @@ func draw_player() -> void:
 	var hip := player + Vector2(0.0, 1.0) + torso_offset
 	var back_knee := hip + Vector2(-3.0 - stride * 0.45, 7.0 - lift * 0.4)
 	var front_knee := hip + Vector2(3.0 + stride * 0.45, 7.0 - lift)
-	var back_foot := player + Vector2(-5.0 - stride, 15.0)
-	var front_foot := player + Vector2(5.0 + stride, 15.0 - lift)
+	var back_foot := player + Vector2(-5.0 - stride, 16.0)
+	var front_foot := player + Vector2(5.0 + stride, 16.0 - lift)
 	# Rear leg, wrapped trousers and boot.
 	draw_line(hip + Vector2(-2.0, 0.0), back_knee, Color("#35454a"), 3.0)
 	draw_line(back_knee, back_foot, Color("#53605a"), 2.6)
