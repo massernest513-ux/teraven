@@ -1156,7 +1156,7 @@ func draw_surface() -> void:
 		if connected:
 			var a: Vector2 = surface[i]
 			var b: Vector2 = surface[i + 1]
-						if turf_top.is_empty():
+			if turf_top.is_empty():
 				turf_top.append(a + Vector2(0.0, -1.3))
 				turf_bottom.append(a + Vector2(0.0, TURF_BAND_HEIGHT))
 			turf_top.append(b + Vector2(0.0, -1.3))
