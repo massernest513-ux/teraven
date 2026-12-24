@@ -17,7 +17,7 @@ const PLAYER_H := 17.0
 const SPEED := 190.0
 const GRAVITY := 1120.0
 const JUMP := 390.0
-const SAVE_PATH := "user://teraven_v22_save.cfg"
+const SAVE_PATH := "user://teraven_beta_112_save.cfg"
 const NO_TARGET := -10000.0
 const SOIL := Color("#9c704d")
 const SOIL_DARK := Color("#6f503a")
@@ -267,7 +267,7 @@ func make_surface() -> void:
 				var blade := {
 					"point_id": point_id,
 					"pos": point + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-0.2, 0.3)),
-					"height": rng.randf_range(1.2, 2.8),
+					"height": rng.randf_range(2.4, 4.0),
 					"lean": rng.randf_range(-1.2, 1.2),
 					"tone": rng.randf_range(0.0, 1.0)
 				}
@@ -1122,15 +1122,19 @@ func draw_surface() -> void:
 			turf_top = PackedVector2Array()
 			turf_bottom = PackedVector2Array()
 
-		if i < grass_blades_by_point.size() and point_alive[i] != 0:
-			for blade in grass_blades_by_point[i]:
-				var p: Vector2 = blade["pos"]
-				var h: float = blade["height"]
-				var lean: float = blade["lean"]
-				var tone: float = blade["tone"]
-				var blade_color := Color("#48633d").lerp(Color("#91a45b"), tone * 0.45)
-				draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.52), 0.7)
 	draw_turf_run(turf_top, turf_bottom)
+
+	# Fibers are rendered above the filled mat, so they read as texture rather than detached triangles.
+	for i in range(first, last + 1):
+		if i >= grass_blades_by_point.size() or point_alive[i] == 0:
+			continue
+		for blade in grass_blades_by_point[i]:
+			var p: Vector2 = blade["pos"]
+			var h: float = blade["height"]
+			var lean: float = blade["lean"]
+			var tone: float = blade["tone"]
+			var blade_color := Color("#48633d").lerp(Color("#91a45b"), tone * 0.45)
+			draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.48), 0.7)
 
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
