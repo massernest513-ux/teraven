@@ -40,7 +40,7 @@ func _run_smoke_tests() -> void:
 	if not _check(game.terrain.size() == 4992, "triangular underground mesh has the wrong tile count"):
 		quit(1)
 		return
-	if not _check(game.surface_heights.size() == game.COLS + 1, "surface profile was not generated"):
+	if not _check(game.surface_heights.size() == 53, "surface profile was not generated"):
 		quit(1)
 		return
 	var min_surface := 100000.0
