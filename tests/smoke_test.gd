@@ -36,6 +36,11 @@ func _run() -> void:
 	if not _check(game.title_art != null, "menu world preview fallback asset missing"):
 		quit(1)
 		return
+	var title_anim_before := game.anim
+	game._process(0.5)
+	if not _check(is_equal_approx(game.anim, title_anim_before), "title menu world animation did not freeze"):
+		quit(1)
+		return
 	var menu_rects: Array[Rect2] = []
 	for i in range(4):
 		menu_rects.append(Rect2(115, 338 + float(i) * 62.0, 415, 48))
@@ -56,7 +61,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.1.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.1.4", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -65,7 +70,7 @@ func _run() -> void:
 	if not _check(font.get_string_size("В ГЛАВНОЕ МЕНЮ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 342.0, "pause button text is clipped"):
 		quit(1)
 		return
-	if not _check(font.get_string_size("Удалить ближайшую точку и её связи", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= 340.0, "help description is clipped"):
+	if not _check(font.get_string_size("Выработать пласт перед персонажем", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 340.0, "help description is clipped"):
 		quit(1)
 		return
 	if not _check(game.points.size() > 33000, "expanded random point cloud too small"):
@@ -154,14 +159,17 @@ func _run() -> void:
 	if not _check(game.grass_blades_by_point.size() == game.surface.size(), "grass cache does not match the surface"):
 		quit(1)
 		return
-	if not _check(game.TURF_BAND_HEIGHT >= 4.0, "continuous turf cover is too thin"):
+	if not _check(game.grass_blades.size() > 2500, "procedural grass density is too low"):
+		quit(1)
+		return
+	if not _check(game.TURF_BAND_HEIGHT >= 3.0 and game.TURF_BAND_HEIGHT <= 5.0, "turf mat is too blocky"):
 		quit(1)
 		return
 	var tallest_blade := 0.0
 	for local_blades in game.grass_blades_by_point:
 		for blade in local_blades:
 			tallest_blade = maxf(tallest_blade, float(blade["height"]))
-	if not _check(tallest_blade <= 4.0, "individual grass spikes are too tall"):
+	if not _check(tallest_blade >= 5.0 and tallest_blade <= 11.0, "grass blades are not shaped like visible grass"):
 		quit(1)
 		return
 	game.seed_input = "685720819"
@@ -194,22 +202,30 @@ func _run() -> void:
 	if not _check(target >= 0, "no mineable vertex found"):
 		quit(1)
 		return
-	var affected: Array = game.point_faces[target].duplicate()
+	var affected: Array = []
+	for face_id in game.point_faces[target]:
+		if not game.faces[face_id]["mined"]:
+			affected.append(face_id)
 	var linked: Array = game.point_links[target].duplicate()
+	var original_link_count := game.point_links[target].size()
 	game.player = game.points[target]
 	game.mine_point(target)
-	if not _check(game.point_alive[target] == 0, "mining did not remove the point"):
+	if not _check(game.point_alive[target] != 0, "mining deleted a mesh vertex instead of recoloring its faces"):
 		quit(1)
 		return
-	if not _check(game.point_links[target].is_empty(), "deleted point still has links"):
+	if not _check(game.point_links[target].size() == original_link_count, "mining destroyed the mesh topology"):
 		quit(1)
 		return
 	for face_id in affected:
-		if not _check(game.faces[face_id]["removed"], "an incident face was not removed"):
+		if not _check(game.faces[face_id]["mined"], "an incident face was not recolored as mined"): 
+			quit(1)
+			return
+		var mined_color: Color = game.mined_face_color(game.faces[face_id])
+		if not _check(absf(mined_color.r - mined_color.g) < 0.10 and mined_color.r < 0.55, "mined faces are not slate grey"):
 			quit(1)
 			return
 	for neighbor in linked:
-		if not _check(not game.point_links[neighbor].has(target), "neighbor still links to removed point"):
+		if not _check(game.point_links[neighbor].has(target), "neighbor link disappeared after excavation"):
 			quit(1)
 			return
 	if not _check(game.dug_faces == affected.size(), "dig counter mismatch"):
@@ -272,11 +288,11 @@ func _run() -> void:
 		return
 
 	game.save_game()
-	game.point_alive[target] = 1
+	var persistent_face := int(affected[0])
 	if not _check(game.load_game(), "save could not be loaded"):
 		quit(1)
 		return
-	if not _check(game.point_alive[target] == 0, "removed point was not restored"):
+	if not _check(game.point_alive[target] != 0 and game.faces[persistent_face]["mined"], "mined face state or mesh topology was not restored"):
 		quit(1)
 		return
 	game.start_game()
@@ -284,7 +300,7 @@ func _run() -> void:
 		quit(1)
 		return
 
-	print("TERAVEN DELAUNAY POINT MESH TESTS PASSED")
+	print("TERAVEN CAVE GEOLOGY, MINED-FACE PERSISTENCE AND ANIMATION TESTS PASSED")
 	game.queue_free()
 	await process_frame
 	quit(0)
