@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.3.1"
+const VERSION_LABEL := "BETA 1.3.2"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -174,6 +174,9 @@ func prepare_environment_art() -> void:
 	if source != null:
 		var atlas_image := source.get_image()
 		if atlas_image != null and not atlas_image.is_empty():
+			# cloud.png is RGB (no alpha channel). Convert before writing transparency;
+			# otherwise keyed pixels become opaque black rectangles.
+			atlas_image.convert(Image.FORMAT_RGBA8)
 			# Key only background-colored regions connected to image borders.
 			# This removes black/blue matte without erasing dark outlines or texture details.
 			var image_w := atlas_image.get_width()
@@ -201,7 +204,7 @@ func prepare_environment_art() -> void:
 				var is_black_matte := pixel.a > 0.05 and maxf(pixel.r, maxf(pixel.g, pixel.b)) < 0.16
 				if not is_blue_matte and not is_black_matte:
 					continue
-				atlas_image.set_pixel(px, py, Color(0.0, 0.0, 0.0, 0.0))
+				atlas_image.set_pixel(px, py, Color(pixel.r, pixel.g, pixel.b, 0.0))
 				if is_blue_matte:
 					atlas_keyed_pixel_count += 1
 				else:
@@ -214,6 +217,28 @@ func prepare_environment_art() -> void:
 					flood.append(pixel_id - image_w)
 				if py + 1 < image_h:
 					flood.append(pixel_id + image_w)
+			# Extend neighboring sprite RGB under transparent pixels so linear filtering
+			# cannot pull a dark matte color into the visible silhouette.
+			var bleed_source := atlas_image.duplicate()
+			for y in range(1, image_h - 1):
+				for x in range(1, image_w - 1):
+					if atlas_image.get_pixel(x, y).a > 0.01:
+						continue
+					var edge_color := Color.TRANSPARENT
+					var found_edge := false
+					for oy in range(-1, 2):
+						if found_edge:
+							break
+						for ox in range(-1, 2):
+							if ox == 0 and oy == 0:
+								continue
+							var neighbor := bleed_source.get_pixel(x + ox, y + oy)
+							if neighbor.a > 0.5:
+								edge_color = Color(neighbor.r, neighbor.g, neighbor.b, 0.0)
+								found_edge = true
+								break
+					if found_edge:
+						atlas_image.set_pixel(x, y, edge_color)
 			environment_atlas = ImageTexture.create_from_image(atlas_image)
 	sky_gradient_textures.clear()
 	for i in range(32):
@@ -1968,60 +1993,64 @@ func draw_player() -> void:
 	draw_line(pick_end + Vector2(-3.0, 1.2), pick_end + Vector2(3.0, -1.2), Color("#b9c3bd"), 2.0)
 	draw_line(pick_end + Vector2(-2.0, 1.2), pick_end + Vector2(2.0, -0.4), Color("#e0d9c2"), 0.8)
 
+func draw_ui_text(position: Vector2, value: String, font_size: int, width: float = -1.0, alignment: int = HORIZONTAL_ALIGNMENT_LEFT, color: Color = Color.WHITE) -> void:
+	var font := ThemeDB.fallback_font
+	var outline_size := 2 if font_size >= 12 else 1
+	draw_string_outline(font, position, value, alignment, width, font_size, outline_size, Color("#24364c", 0.96))
+	draw_string(font, position, value, alignment, width, font_size, color)
+
+
 func draw_hud() -> void:
-	var ink := Color("#f0f3f6")
-	var panel := Color("#ffffff")
 	var edge := Color("#34465c")
-	var paper := Color("#243347")
-	var muted := Color("#617187")
-	draw_rect(Rect2(0, 0, VIEW.x, 82), Color("#ffffff"))
-	draw_rect(Rect2(0, 0, VIEW.x, 3), Color("#34465c"))
-	draw_line(Vector2(0, 81), Vector2(VIEW.x, 81), edge, 1.0)
-	# Brand block.
+	var white := Color("#ffffff")
+	var soft_white := Color("#f3f6fa")
+	var muted_white := Color("#dce5ed")
+	# No filled HUD slabs: the game world remains visible behind every label.
+	draw_line(Vector2(22, 79), Vector2(VIEW.x - 22, 79), alpha(edge, 0.55), 1.0)
+	# Brand mark.
 	draw_colored_polygon(PackedVector2Array([Vector2(28, 17), Vector2(38, 11), Vector2(48, 17), Vector2(48, 31), Vector2(38, 37), Vector2(28, 31)]), Color("#395b57"))
 	draw_line(Vector2(32, 24), Vector2(38, 15), Color("#d3bd85"), 1.3)
 	draw_line(Vector2(38, 15), Vector2(44, 25), Color("#d3bd85"), 1.3)
 	draw_line(Vector2(44, 25), Vector2(38, 32), Color("#d3bd85"), 1.3)
-	draw_string(ThemeDB.fallback_font, Vector2(58, 31), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, paper)
-	draw_string(ThemeDB.fallback_font, Vector2(59, 52), "ПОЛЕВОЙ ЖУРНАЛ  /  01", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, muted)
-	draw_line(Vector2(224, 13), Vector2(224, 68), edge, 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(246, 28), "ДЕНЬ %02d" % day, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, paper)
-	draw_string(ThemeDB.fallback_font, Vector2(246, 51), "ГЛУБИНА  %.0f м" % deepest, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, muted)
+	draw_ui_text(Vector2(58, 31), "TERAVEN", 21, -1, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_ui_text(Vector2(59, 52), "ПОЛЕВОЙ ЖУРНАЛ  /  01", 9, -1, HORIZONTAL_ALIGNMENT_LEFT, soft_white)
+	draw_line(Vector2(224, 13), Vector2(224, 68), alpha(edge, 0.55), 1.0)
+	draw_ui_text(Vector2(246, 28), "ДЕНЬ %02d" % day, 14, -1, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_ui_text(Vector2(246, 51), "ГЛУБИНА  %.0f м" % deepest, 11, -1, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
 	# Resource counters.
-	draw_line(Vector2(390, 13), Vector2(390, 68), edge, 1.0)
+	draw_line(Vector2(390, 13), Vector2(390, 68), alpha(edge, 0.55), 1.0)
 	draw_circle(Vector2(414, 26), 4.0, Color("#c78d61"))
-	draw_string(ThemeDB.fallback_font, Vector2(427, 30), "РУДА  %02d" % ore, HORIZONTAL_ALIGNMENT_LEFT, 86, 13, paper)
+	draw_ui_text(Vector2(427, 30), "РУДА  %02d" % ore, 13, 86, HORIZONTAL_ALIGNMENT_LEFT, white)
 	draw_circle(Vector2(526, 26), 4.0, Color("#9b9db6"))
-	draw_string(ThemeDB.fallback_font, Vector2(539, 30), "НЕФТЬ  %02d" % oil, HORIZONTAL_ALIGNMENT_LEFT, 94, 13, paper)
+	draw_ui_text(Vector2(539, 30), "НЕФТЬ  %02d" % oil, 13, 94, HORIZONTAL_ALIGNMENT_LEFT, white)
 	draw_circle(Vector2(653, 26), 4.0, Color("#83d8c8"))
-	draw_string(ThemeDB.fallback_font, Vector2(666, 30), "РЕЛИКТЫ  %d/8" % relics, HORIZONTAL_ALIGNMENT_LEFT, 112, 13, Color("#a7e1d3"))
-	draw_string(ThemeDB.fallback_font, Vector2(427, 54), "КРЕДИТЫ  %d" % credits, HORIZONTAL_ALIGNMENT_LEFT, 110, 11, Color("#e4c68e"))
-	draw_string(ThemeDB.fallback_font, Vector2(566, 54), "БУР  %d" % drill_level, HORIZONTAL_ALIGNMENT_LEFT, 75, 11, muted)
-	draw_string(ThemeDB.fallback_font, Vector2(666, 54), "ВЕРШИНЫ  %d" % points.size(), HORIZONTAL_ALIGNMENT_LEFT, 120, 11, muted)
-	button_draw(Rect2(890, 12, 110, 56), "СОХРАНИТЬ", Color("#e4eaf0"))
-	button_draw(Rect2(1010, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#dce4ec"))
-	button_draw(Rect2(1150, 12, 120, 56), "ЭКРАН  F11", Color("#e4eaf0"))
-	# Expedition footer: one contract bar, a readable status line and compact controls.
-	draw_rect(Rect2(0, 638, VIEW.x, 82), Color("#f0f3f6"))
-	draw_line(Vector2(0, 638), Vector2(VIEW.x, 638), edge, 1.0)
+	draw_ui_text(Vector2(666, 30), "РЕЛИКТЫ  %d/8" % relics, 13, 112, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_ui_text(Vector2(427, 54), "КРЕДИТЫ  %d" % credits, 11, 110, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_ui_text(Vector2(566, 54), "БУР  %d" % drill_level, 11, 75, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
+	draw_ui_text(Vector2(666, 54), "ВЕРШИНЫ  %d" % points.size(), 11, 120, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
+	button_draw(Rect2(890, 12, 110, 56), "СОХРАНИТЬ", Color("#b8c8d7"))
+	button_draw(Rect2(1010, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#b8c8d7"))
+	button_draw(Rect2(1150, 12, 120, 56), "ЭКРАН  F11", Color("#b8c8d7"))
+	# Compact expedition footer with no opaque panel.
+	draw_line(Vector2(22, 638), Vector2(VIEW.x - 22, 638), alpha(edge, 0.55), 1.0)
 	var contract_text := "ЗАДАНИЕ  /  СДАТЬ %d ЕД. %s  ·  НАГРАДА %d" % [
 		contract_goal, "РУДЫ" if contract_type == "ore" else "НЕФТИ", contract_reward
 	]
-	draw_string(ThemeDB.fallback_font, Vector2(30, 660), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 570, 11, Color("#e7d8b8"))
-	draw_rect(Rect2(30, 668, 410, 4), Color("#2a3940"))
-	draw_rect(Rect2(30, 668, 410.0 * clampf(float(contract_progress) / maxf(1.0, float(contract_goal)), 0.0, 1.0), 4), Color("#4b6988"))
-	draw_string(ThemeDB.fallback_font, Vector2(30, 700), notice, HORIZONTAL_ALIGNMENT_LEFT, 680, 11, muted)
-	draw_string(ThemeDB.fallback_font, Vector2(760, 660), "A / D  ДВИЖЕНИЕ     ПРОБЕЛ  ПРЫЖОК     ЛКМ  ДОБЫЧА", HORIZONTAL_ALIGNMENT_LEFT, 490, 10, Color("#34465c"))
-	draw_string(ThemeDB.fallback_font, Vector2(760, 686), "E  ДОБЫЧА   ·   F  СКАН   ·   T  ТОРГ   ·   U  БУР   ·   ESC  ПАУЗА", HORIZONTAL_ALIGNMENT_LEFT, 490, 9, muted)
-	draw_string(ThemeDB.fallback_font, Vector2(1160, 709), VERSION_LABEL, HORIZONTAL_ALIGNMENT_LEFT, 100, 8, muted)
+	draw_ui_text(Vector2(30, 660), contract_text, 11, 570, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_rect(Rect2(30, 668, 410, 4), Color("#34465c", 0.60), false, 1.0)
+	draw_rect(Rect2(30, 668, 410.0 * clampf(float(contract_progress) / maxf(1.0, float(contract_goal)), 0.0, 1.0), 4), Color("#b5d7cb"))
+	draw_ui_text(Vector2(30, 700), notice, 11, 680, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
+	draw_ui_text(Vector2(760, 660), "A / D  ДВИЖЕНИЕ     ПРОБЕЛ  ПРЫЖОК     ЛКМ  ДОБЫЧА", 10, 490, HORIZONTAL_ALIGNMENT_LEFT, white)
+	draw_ui_text(Vector2(760, 686), "E  ДОБЫЧА   ·   F  СКАН   ·   T  ТОРГ   ·   U  БУР   ·   ESC  ПАУЗА", 9, 490, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
+	draw_ui_text(Vector2(1160, 709), VERSION_LABEL, 8, 100, HORIZONTAL_ALIGNMENT_LEFT, muted_white)
+
 
 func button_draw(rect: Rect2, label: String, color: Color) -> void:
-	draw_rect(rect.grow(2.0), alpha(Color("#050b10"), 0.46))
-	draw_rect(rect, Color("#17262e"))
-	draw_rect(Rect2(rect.position.x + 1.0, rect.position.y + 1.0, rect.size.x - 2.0, rect.size.y - 2.0), color.darkened(0.38))
-	draw_rect(Rect2(rect.position.x + 5.0, rect.position.y + 5.0, 2.0, rect.size.y - 10.0), color.lightened(0.36))
-	draw_line(rect.position + Vector2(10.0, 5.0), rect.position + Vector2(rect.size.x - 8.0, 5.0), alpha(Color("#e4e0c9"), 0.18), 1.0)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(12.0, rect.size.y * 0.59), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 24.0, 10, Color("#e9e3cf"))
+	# Outlined, transparent button: never paints a rectangle over the world.
+	draw_rect(rect, Color("#34465c", 0.95), false, 1.4)
+	draw_rect(rect.grow(-3.0), Color("#ffffff", 0.34), false, 1.0)
+	draw_line(rect.position + Vector2(8.0, 4.0), rect.position + Vector2(rect.size.x - 8.0, 4.0), alpha(color, 0.95), 1.2)
+	draw_ui_text(rect.position + Vector2(9.0, rect.size.y * 0.59), label, 10, rect.size.x - 18.0, HORIZONTAL_ALIGNMENT_CENTER, Color.WHITE)
 
 func draw_title_backdrop() -> void:
 	draw_sky()
@@ -2040,56 +2069,54 @@ func draw_title_backdrop() -> void:
 
 func draw_title() -> void:
 	draw_title_backdrop()
-	draw_rect(Rect2(62, 72, 535, 584), Color("#101b24", 0.94))
-	draw_rect(Rect2(62, 72, 535, 584), Color("#a28c67"), false, 1.2)
-	draw_rect(Rect2(72, 82, 4, 564), Color("#8b9b70"))
+	# Transparent menu frame; only its outlines and text sit over the world.
+	draw_rect(Rect2(62, 72, 535, 584), Color("#34465c", 0.92), false, 1.6)
+	draw_rect(Rect2(72, 82, 4, 564), Color("#d8e6f0"))
 	draw_colored_polygon(PackedVector2Array([Vector2(106, 111), Vector2(124, 101), Vector2(142, 111), Vector2(142, 135), Vector2(124, 145), Vector2(106, 135)]), Color("#31534e"))
 	draw_line(Vector2(112, 124), Vector2(124, 108), Color("#dcc38d"), 1.8)
 	draw_line(Vector2(124, 108), Vector2(136, 128), Color("#dcc38d"), 1.8)
 	draw_line(Vector2(136, 128), Vector2(124, 139), Color("#dcc38d"), 1.8)
-	draw_string(ThemeDB.fallback_font, Vector2(160, 139), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color("#243347"))
-	draw_string(ThemeDB.fallback_font, Vector2(110, 174), "FIELD NOTES  /  THE WORLD BELOW", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#62768b"))
-	draw_string(ThemeDB.fallback_font, Vector2(110, 210), "ТЫ КОПАЕШЬ НЕ В БЛОКИ. ТЫ КОПАЕШЬ В МИР.", HORIZONTAL_ALIGNMENT_LEFT, 440, 12, Color("#465970"))
-	draw_line(Vector2(110, 232), Vector2(545, 232), alpha(Color("#c5a676"), 0.7), 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(110, 268), "Создай экспедицию и найди путь в глубину.", HORIZONTAL_ALIGNMENT_LEFT, 440, 14, Color("#465970"))
-	draw_string(ThemeDB.fallback_font, Vector2(115, 294), "SEED МИРА", HORIZONTAL_ALIGNMENT_LEFT, 110, 11, Color("#34465c"))
-	draw_rect(Rect2(225, 276, 305, 32), Color("#f0f3f6"))
-	draw_rect(Rect2(225, 276, 305, 32), alpha(Color("#b9c99c"), 0.72 if seed_editing else 0.38), false, 1.0)
+	draw_ui_text(Vector2(160, 139), "TERAVEN", 46, -1, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_ui_text(Vector2(110, 174), "FIELD NOTES  /  THE WORLD BELOW", 10, 420, HORIZONTAL_ALIGNMENT_LEFT, Color("#f2f6fa"))
+	draw_ui_text(Vector2(110, 210), "ТЫ КОПАЕШЬ НЕ В БЛОКИ. ТЫ КОПАЕШЬ В МИР.", 12, 440, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_line(Vector2(110, 232), Vector2(545, 232), alpha(Color("#34465c"), 0.7), 1.0)
+	draw_ui_text(Vector2(110, 268), "Создай экспедицию и найди путь в глубину.", 14, 440, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_ui_text(Vector2(115, 294), "SEED МИРА", 11, 110, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_rect(Rect2(225, 276, 305, 32), Color("#34465c", 0.85), false, 1.1)
 	var seed_display := seed_input if seed_editing else str(seed_value)
-	draw_string(ThemeDB.fallback_font, Vector2(238, 298), seed_display, HORIZONTAL_ALIGNMENT_LEFT, 275, 16, Color("#243347"))
+	draw_ui_text(Vector2(238, 298), seed_display, 16, 275, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
 	if seed_editing:
 		var caret_x := seed_caret_x()
-		draw_line(Vector2(caret_x, 282), Vector2(caret_x, 300), Color("#34465c"), 1.8)
+		draw_line(Vector2(caret_x, 282), Vector2(caret_x, 300), Color("#ffffff"), 1.8)
 	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
 	for i in range(4):
 		menu_button(Rect2(115, 338 + float(i) * 62.0, 415, 48), labels[i], i == menu_choice, i == 1 and not has_save)
-	draw_line(Vector2(110, 610), Vector2(545, 610), alpha(Color("#b9c39d"), 0.26), 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(110, 634), "ПРОЦЕДУРНАЯ ГЕОЛОГИЯ  ·  БЕСКОНЕЧНЫЕ СЕМЕНА", HORIZONTAL_ALIGNMENT_LEFT, 450, 9, Color("#62768b"))
-	draw_string(ThemeDB.fallback_font, Vector2(110, 654), VERSION_LABEL, HORIZONTAL_ALIGNMENT_LEFT, 220, 11, Color("#dfc18d"))
-	draw_string(ThemeDB.fallback_font, Vector2(820, 660), "F11 / ALT+ENTER — ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 380, 11, Color("#e6dfc9"))
+	draw_line(Vector2(110, 610), Vector2(545, 610), alpha(Color("#34465c"), 0.5), 1.0)
+	draw_ui_text(Vector2(110, 634), "ПРОЦЕДУРНАЯ ГЕОЛОГИЯ  ·  БЕСКОНЕЧНЫЕ СЕМЕНА", 9, 450, HORIZONTAL_ALIGNMENT_LEFT, Color("#f0f4f8"))
+	draw_ui_text(Vector2(110, 654), VERSION_LABEL, 11, 220, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_ui_text(Vector2(820, 660), "F11 / ALT+ENTER — ПОЛНЫЙ ЭКРАН", 11, 380, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+
 
 func draw_pause() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.66))
-	draw_rect(Rect2(405, 165, 470, 410), Color("#17232c"))
-	draw_rect(Rect2(405, 165, 470, 410), alpha(Color("#eacb91"), 0.75), false, 2)
-	draw_string(ThemeDB.fallback_font, Vector2(530, 232), "ЭКСПЕДИЦИЯ НА ПАУЗЕ", HORIZONTAL_ALIGNMENT_LEFT, 280, 23, Color("#f0dfc0"))
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.50))
+	draw_rect(Rect2(405, 165, 470, 410), Color("#dce7f0", 0.95), false, 1.6)
+	draw_ui_text(Vector2(530, 232), "ЭКСПЕДИЦИЯ НА ПАУЗЕ", 23, 280, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
 	var labels := ["ПРОДОЛЖИТЬ", "НОВАЯ ДОЛИНА", "УПРАВЛЕНИЕ", "В ГЛАВНОЕ МЕНЮ"]
 	for i in range(4):
 		menu_button(Rect2(450, 267 + float(i) * 62.0, 380, 50), labels[i], i == menu_choice)
 
 
 func draw_ending() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.76))
-	draw_rect(Rect2(320, 160, 640, 430), Color("#17232c"))
-	draw_rect(Rect2(320, 160, 640, 430), alpha(Color("#eacb91"), 0.82), false, 2)
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.58))
+	draw_rect(Rect2(320, 160, 640, 430), Color("#dce7f0", 0.95), false, 1.6)
 	draw_circle(Vector2(640, 282), 74, alpha(Color("#39dacc"), 0.12))
 	draw_arc(Vector2(640, 282), 55 + sin(anim * 2.0) * 4, 0, TAU, 64, Color("#6de9d9"), 3)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(640, 210), Vector2(681, 274), Vector2(663, 339),
 		Vector2(640, 357), Vector2(617, 339), Vector2(599, 274)
 	]), Color("#72e5d6"))
-	draw_string(ThemeDB.fallback_font, Vector2(448, 395), "СЕРДЦЕ ДОЛИНЫ ПРОБУЖДЕНО", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, Color("#f0dfc0"))
-	draw_string(ThemeDB.fallback_font, Vector2(430, 425), "Восемь реликтов найдены. Тайна глубин раскрыта.", HORIZONTAL_ALIGNMENT_LEFT, 430, 14, Color("#c4d5ca"))
+	draw_ui_text(Vector2(448, 395), "СЕРДЦЕ ДОЛИНЫ ПРОБУЖДЕНО", 22, 400, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+	draw_ui_text(Vector2(430, 425), "Восемь реликтов найдены. Тайна глубин раскрыта.", 14, 430, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
 	menu_button(Rect2(450, 450, 380, 50), "НОВАЯ ЭКСПЕДИЦИЯ", menu_choice == 0)
 	menu_button(Rect2(450, 514, 380, 50), "В ГЛАВНОЕ МЕНЮ", menu_choice == 1)
 
@@ -2098,11 +2125,10 @@ func draw_help() -> void:
 	if menu_back == "title":
 		draw_title_backdrop()
 	else:
-		draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.68))
-	draw_rect(Rect2(300, 100, 680, 525), Color("#14232c"))
-	draw_rect(Rect2(300, 100, 680, 525), alpha(Color("#c4ad7e"), 0.72), false, 1.4)
-	draw_rect(Rect2(316, 116, 3, 490), Color("#82976d"))
-	draw_string(ThemeDB.fallback_font, Vector2(390, 164), "УПРАВЛЕНИЕ И ПРАВИЛА", HORIZONTAL_ALIGNMENT_LEFT, 520, 24, Color("#f0dfc0"))
+		draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.46))
+	draw_rect(Rect2(300, 100, 680, 525), Color("#dce7f0", 0.95), false, 1.6)
+	draw_rect(Rect2(316, 116, 3, 490), Color("#d8e6f0"))
+	draw_ui_text(Vector2(390, 164), "УПРАВЛЕНИЕ И ПРАВИЛА", 24, 520, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
 	var controls := [
 		["A / D или стрелки", "Ходить влево и вправо"],
 		["Пробел", "Прыгать через уступы"],
@@ -2117,22 +2143,20 @@ func draw_help() -> void:
 	]
 	for i in range(controls.size()):
 		var y := 207.0 + float(i) * 32.0
-		draw_string(ThemeDB.fallback_font, Vector2(365, y), controls[i][0], HORIZONTAL_ALIGNMENT_LEFT, 205, 12, Color("#dfc18d"))
-		draw_string(ThemeDB.fallback_font, Vector2(590, y), controls[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 12, Color("#d1d8ce"))
+		draw_ui_text(Vector2(365, y), controls[i][0], 12, 205, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
+		draw_ui_text(Vector2(590, y), controls[i][1], 12, 340, HORIZONTAL_ALIGNMENT_LEFT, Color.WHITE)
 	menu_button(Rect2(455, 562, 370, 48), "НАЗАД", true)
 
+
 func menu_button(rect: Rect2, label: String, selected: bool, disabled: bool = false) -> void:
-	var fill := Color("#253a3e") if selected else Color("#1a2b34")
-	if disabled:
-		fill = Color("#1a252b")
-	draw_rect(rect.grow(2.0), alpha(Color("#050b10"), 0.54))
-	draw_rect(rect, fill)
-	draw_rect(rect, alpha(Color("#c6b58c"), 0.76 if selected else 0.30), false, 1.0)
+	# No opaque fill; the thin blue-grey frame is the only button decoration.
+	var edge_color := Color("#24364c", 0.98 if selected else 0.74)
+	draw_rect(rect, edge_color, false, 1.6 if selected else 1.0)
 	if selected:
-		draw_rect(Rect2(rect.position.x + 1.0, rect.position.y + 1.0, 3.0, rect.size.y - 2.0), Color("#c3b17e"))
-		draw_line(rect.position + Vector2(9.0, 4.0), rect.position + Vector2(rect.size.x - 9.0, 4.0), alpha(Color("#d8e0c6"), 0.24), 1.0)
-	var text_color := Color("#798b88") if disabled else Color("#eee5d0")
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20.0, rect.size.y * 0.66), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38.0, 14, text_color)
+		draw_rect(rect.grow(-3.0), Color("#ffffff", 0.70), false, 1.0)
+		draw_line(rect.position + Vector2(8.0, 4.0), rect.position + Vector2(rect.size.x - 8.0, 4.0), Color("#ffffff", 0.9), 1.0)
+	var text_color := Color("#c8d4df") if disabled else Color.WHITE
+	draw_ui_text(rect.position + Vector2(20.0, rect.size.y * 0.66), label, 14, rect.size.x - 38.0, HORIZONTAL_ALIGNMENT_LEFT, text_color)
 
 func menu_key(key: int) -> void:
 	if screen == "help":
