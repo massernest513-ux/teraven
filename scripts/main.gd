@@ -1747,6 +1747,8 @@ func fog_ribbon_polygon(col: int, row: int, layer: int) -> PackedVector2Array:
 		var t := float(i) / 6.0
 		var x := lerpf(x0, x1, t)
 		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
+		if y1 <= ground_y + 28.0:
+			return PackedVector2Array()
 		var center := y0 + FOG_CELL_SIZE * (0.31 if layer == 0 else 0.69)
 		center += sin(t * PI * 2.0 + phase) * 8.0 + sin(t * PI * 4.0 - phase) * 3.5
 		center = clampf(center, ground_y + 15.0, y1 - 12.0)
