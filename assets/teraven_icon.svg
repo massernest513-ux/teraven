@@ -1,26 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-<defs>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#17223c"/><stop offset="1" stop-color="#f0a36a"/></linearGradient>
- <linearGradient id="crystal" x2="0" y2="1"><stop stop-color="#e0fff7"/><stop offset=".45" stop-color="#62e4d6"/><stop offset="1" stop-color="#087e98"/></linearGradient>
-</defs>
-<rect width="512" height="512" rx="96" fill="url(#sky)"/>
-<circle cx="386" cy="122" r="66" fill="#ffd28c" opacity=".8"/>
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293b58"/><stop offset="1" stop-color="#e6a06b"/></linearGradient><linearGradient id="crystal" x2="0" y2="1"><stop stop-color="#e6fff6"/><stop offset=".45" stop-color="#63e3d4"/><stop offset="1" stop-color="#087e98"/></linearGradient></defs>
+<rect width="512" height="512" rx="96" fill="url(#sky)"/><circle cx="390" cy="108" r="63" fill="#ffd28c"/>
 <path d="M0 245L92 116 160 204 250 92 338 206 426 114 512 226V512H0Z" fill="#41516b"/>
 <path d="M0 282L105 224 196 260 296 212 395 261 512 220V512H0Z" fill="#5a765f"/>
-<path d="M0 290Q120 235 220 278T512 260V512H0Z" fill="#a2a16b" stroke="#355246" stroke-width="8"/>
-<g stroke="#293d4d" stroke-width="5">
- <path d="M0 290L92 285 40 410Z" fill="#9c704d"/><path d="M92 285L151 300 40 410Z" fill="#b18359"/>
- <path d="M92 285L151 300 210 415Z" fill="#856247"/><path d="M151 300L245 286 210 415Z" fill="#a77a52"/>
- <path d="M245 286L330 302 295 430Z" fill="#68747a"/><path d="M245 286L295 430 210 415Z" fill="#7b7c77"/>
- <path d="M330 302L420 281 390 432Z" fill="#53616e"/><path d="M330 302L390 432 295 430Z" fill="#3e5260"/>
- <path d="M420 281L512 260 512 420 390 432Z" fill="#455767"/>
- <path d="M0 410L95 385 130 512H0Z" fill="#334a59"/><path d="M95 385L210 415 180 512H130Z" fill="#514e5a"/>
- <path d="M210 415L295 430 270 512H180Z" fill="#344b5c"/><path d="M295 430L390 432 380 512H270Z" fill="#263e50"/>
+<path d="M0 290Q120 235 220 278T512 260V512H0Z" fill="#9c9b65" stroke="#355246" stroke-width="8"/>
+<g stroke="#59402f" stroke-width="7">
+<path d="M0 290L95 282 44 390Z" fill="#9c704d"/><path d="M95 282L166 308 44 390Z" fill="#a77a52"/><path d="M95 282L166 308 145 416Z" fill="#8d6548"/><path d="M166 308L255 278 145 416Z" fill="#b18359"/><path d="M255 278L332 306 290 430Z" fill="#956746"/><path d="M255 278L290 430 145 416Z" fill="#ad8058"/><path d="M332 306L425 276 410 420Z" fill="#9b714d"/><path d="M332 306L410 420 290 430Z" fill="#8d6548"/><path d="M425 276L512 260V420L410 420Z" fill="#a77a52"/>
 </g>
-<path d="M55 256h38v27H55zM48 257l26-27 27 27z" fill="#e1c49b" stroke="#694c43" stroke-width="4"/>
-<path d="M391 248h40v29h-40zM384 249l27-29 27 29z" fill="#e1c49b" stroke="#694c43" stroke-width="4"/>
-<path d="M254 288L294 350 280 435 255 464 230 435 214 350Z" fill="url(#crystal)" stroke="#d4fff4" stroke-width="7"/>
-<path d="M254 288V464L230 435 214 350Z" fill="#effff8" opacity=".5"/>
+<path d="M252 295L300 362 281 442 252 472 223 442 204 362Z" fill="url(#crystal)" stroke="#d4fff4" stroke-width="7"/><path d="M252 295V472L223 442 204 362Z" fill="#effff8" opacity=".5"/>
+<g fill="#e1bd91"><circle cx="106" cy="342" r="5"/><circle cx="184" cy="360" r="4"/><circle cx="360" cy="355" r="5"/><circle cx="430" cy="385" r="4"/></g>
 <rect x="4" y="4" width="504" height="504" rx="92" fill="none" stroke="#f4d49b" stroke-opacity=".5" stroke-width="8"/>
 </svg>

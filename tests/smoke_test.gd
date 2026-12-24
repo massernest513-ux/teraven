@@ -1,150 +1,197 @@
 extends SceneTree
 
 func _initialize() -> void:
-	call_deferred("_run_smoke_tests")
+	call_deferred("_run")
 
 
-func _check(condition: bool, message: String) -> bool:
-	if not condition:
-		push_error("TERAVEN SMOKE TEST FAILED: " + message)
-		return false
-	return true
+func _check(ok: bool, message: String) -> bool:
+	if not ok:
+		push_error("TERAVEN TEST FAILED: " + message)
+	return ok
 
 
-func _run_smoke_tests() -> void:
+func _run() -> void:
 	var game_script := load("res://scripts/main.gd")
-	if not _check(game_script != null, "side-view game script failed to parse"):
+	if not _check(game_script != null, "game script did not parse"):
 		quit(1)
 		return
-
-	var icon_texture := load("res://assets/teraven_icon.svg")
-	var splash_texture := load("res://assets/teraven_splash.svg")
-	if not _check(icon_texture is Texture2D, "custom icon did not import"):
+	var icon_tex := load("res://assets/teraven_icon.svg")
+	var splash_tex := load("res://assets/teraven_splash.svg")
+	if not _check(icon_tex is Texture2D and splash_tex is Texture2D, "visual assets did not import"):
 		quit(1)
 		return
-	if not _check(splash_texture is Texture2D, "side-view title artwork did not import"):
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	if not _check(packed != null, "main scene did not load"):
 		quit(1)
 		return
-
-	var packed_scene := load("res://scenes/main.tscn") as PackedScene
-	if not _check(packed_scene != null, "main scene did not load"):
-		quit(1)
-		return
-	var game: Variant = packed_scene.instantiate()
+	var game: Variant = packed.instantiate()
 	root.add_child(game)
 	await process_frame
+	if not _check(game.screen == "title", "title screen did not show"):
+		quit(1)
+		return
+	if not _check(game.points.size() > 800, "random point cloud too small"):
+		quit(1)
+		return
+	if not _check(game.faces.size() > 1200, "Delaunay faces missing"):
+		quit(1)
+		return
+	if not _check(game.point_alive.size() == game.points.size(), "point state length mismatch"):
+		quit(1)
+		return
+	if not _check(game.point_faces.size() == game.points.size(), "point-face adjacency missing"):
+		quit(1)
+		return
+	if not _check(game.surface.size() > 50, "surface contour missing"):
+		quit(1)
+		return
 
-	if not _check(game.menu_mode == "title", "title menu did not open"):
-		quit(1)
-		return
-	if not _check(game.terrain.size() == 4992, "triangular underground mesh has the wrong tile count"):
-		quit(1)
-		return
-	if not _check(game.surface_heights.size() == 53, "surface profile was not generated"):
-		quit(1)
-		return
-	var min_surface := 100000.0
-	var max_surface := -100000.0
-	for h in game.surface_heights:
-		min_surface = minf(min_surface, float(h))
-		max_surface = maxf(max_surface, float(h))
-	if not _check(max_surface - min_surface > 15.0, "surface profile is too flat"):
-		quit(1)
-		return
-
-	var has_irregular_triangles := false
-	for tile in game.terrain:
-		var points: PackedVector2Array = tile["points"]
-		if points.size() != 3:
-			continue
-		var a: Vector2 = points[0]
-		var b: Vector2 = points[1]
-		var c: Vector2 = points[2]
+	var min_y := 100000.0
+	var max_y := -100000.0
+	var brown_count := 0
+	var speck_count := 0
+	var irregular := false
+	for face in game.faces:
+		var ids: PackedInt32Array = face["vertices"]
+		if not _check(ids.size() == 3, "non-triangle face in mesh"):
+			quit(1)
+			return
+		if face["specks"].size() > 0:
+			speck_count += 1
+		var col: Color = face["color"]
+		if col.r > col.g * 0.9 and col.g > col.b * 0.75:
+			brown_count += 1
+		var a: Vector2 = game.points[ids[0]]
+		var b: Vector2 = game.points[ids[1]]
+		var c: Vector2 = game.points[ids[2]]
 		var ab := a.distance_to(b)
 		var bc := b.distance_to(c)
 		var ca := c.distance_to(a)
-		if absf(ab - bc) > 2.0 or absf(bc - ca) > 2.0:
-			has_irregular_triangles = true
+		if absf(ab - bc) > 5.0 or absf(bc - ca) > 5.0:
+			irregular = true
+	for h in game.surface_heights:
+		min_y = minf(min_y, float(h))
+		max_y = maxf(max_y, float(h))
+	if not _check(max_y - min_y > 15.0, "surface is too flat"):
+		quit(1)
+		return
+	if not _check(irregular, "mesh triangles are too regular"):
+		quit(1)
+		return
+	if not _check(float(brown_count) / float(game.faces.size()) > 0.95, "face colors are not brown"):
+		quit(1)
+		return
+	if not _check(float(speck_count) / float(game.faces.size()) > 0.9, "decorative specks are missing"):
+		quit(1)
+		return
+	if not _check(game.towns.size() == 3 and game.anomalies.size() == 8, "towns or anomalies missing"):
+		quit(1)
+		return
+
+	var target := -1
+	for id in range(game.points.size()):
+		if game.point_alive[id] != 0 and game.point_faces[id].size() >= 3:
+			var soft := true
+			for face_id in game.point_faces[id]:
+				if game.faces[face_id]["hardness"] > 1:
+					soft = false
+			if soft:
+				target = id
+				break
+	if not _check(target >= 0, "no mineable vertex found"):
+		quit(1)
+		return
+	var affected: Array = game.point_faces[target].duplicate()
+	var linked: Array = game.point_links[target].duplicate()
+	game.player = game.points[target]
+	game.mine_point(target)
+	if not _check(game.point_alive[target] == 0, "mining did not remove the point"):
+		quit(1)
+		return
+	if not _check(game.point_links[target].is_empty(), "deleted point still has links"):
+		quit(1)
+		return
+	for face_id in affected:
+		if not _check(game.faces[face_id]["removed"], "an incident face was not removed"):
+			quit(1)
+			return
+	for neighbor in linked:
+		if not _check(not game.point_links[neighbor].has(target), "neighbor still links to removed point"):
+			quit(1)
+			return
+	if not _check(game.dug_faces == affected.size(), "dig counter mismatch"):
+		quit(1)
+		return
+
+	game.drill_level = 3
+	var ore_mined := false
+	for face in game.faces:
+		if face["resource"] != "ore" or face["removed"]:
+			continue
+		var ids: PackedInt32Array = face["vertices"]
+		for id in ids:
+			if game.point_alive[id] != 0:
+				game.player = game.points[id]
+				var before := game.ore
+				game.mine_point(id)
+				if game.ore > before:
+					ore_mined = true
+				break
+		if ore_mined:
 			break
-	if not _check(has_irregular_triangles, "terrain triangles look too regular"):
+	if not _check(ore_mined, "ore face could not be mined"):
 		quit(1)
 		return
 
-	if not _check(game.settlements.size() == 3, "expected three surface settlements"):
-		quit(1)
-		return
-	if not _check(game.anomalies.size() == 8, "expected eight underground anomalies"):
-		quit(1)
-		return
-
-	# Mine one real terrain polygon and assert that it becomes open air.
-	var mine_id := -1
-	for i in range(game.terrain.size()):
-		if not game.terrain[i]["removed"] and game.terrain[i]["resource"] == "":
-			mine_id = i
+	var oil_mined := false
+	for face in game.faces:
+		if face["resource"] != "oil" or face["removed"]:
+			continue
+		var ids: PackedInt32Array = face["vertices"]
+		for id in ids:
+			if game.point_alive[id] != 0:
+				game.player = game.points[id]
+				var before := game.oil
+				game.mine_point(id)
+				if game.oil > before:
+					oil_mined = true
+				break
+		if oil_mined:
 			break
-	if not _check(mine_id >= 0, "no ordinary soil polygon was generated"):
-		quit(1)
-		return
-	var mine_center: Vector2 = game.terrain[mine_id]["center"]
-	game.player_pos = mine_center + Vector2(0.0, -34.0)
-	game.mine_tile(mine_id)
-	if not _check(game.terrain[mine_id]["removed"], "mining did not remove the selected triangle"):
-		quit(1)
-		return
-	if not _check(game.blocks_dug == 1 and game.stone_stock > 0, "digging counters and material stock were not updated"):
+	if not _check(oil_mined, "oil face could not be mined"):
 		quit(1)
 		return
 
-	# Verify ore and oil are represented by mineable terrain triangles.
-	var ore_id := -1
-	var oil_id := -1
-	for tile in game.terrain:
-		if tile["resource"] == "ore" and ore_id < 0:
-			ore_id = int(tile["id"])
-		if tile["resource"] == "oil" and oil_id < 0:
-			oil_id = int(tile["id"])
-	if not _check(ore_id >= 0 and oil_id >= 0, "ore and oil seams were not generated"):
-		quit(1)
-		return
-	game.tool_level = 3
-	game.player_pos = game.terrain[ore_id]["center"]
-	game.mine_tile(ore_id)
-	if not _check(game.ore_stock > 0, "ore seam did not yield ore"):
-		quit(1)
-		return
-	game.player_pos = game.terrain[oil_id]["center"]
-	game.mine_tile(oil_id)
-	if not _check(game.oil_stock > 0, "oil seam did not yield oil"):
+	for i in range(game.anomalies.size()):
+		var anomaly: Dictionary = game.anomalies[i]
+		if not anomaly["exposed"]:
+			var face_id: int = anomaly["face_id"]
+			var ids: PackedInt32Array = game.faces[face_id]["vertices"]
+			for id in ids:
+				if game.point_alive[id] != 0:
+					game.player = game.points[id]
+					game.mine_point(id)
+					break
+		game.player = anomaly["pos"]
+		game.scan_anomaly()
+	if not _check(game.completed and game.screen == "ending", "campaign ending did not trigger"):
 		quit(1)
 		return
 
-	# The eight relics still form a campaign with an ending.
-	for anomaly in game.anomalies:
-		if not anomaly["discovered"]:
-			game.player_pos = anomaly["pos"]
-			game.scan_nearby()
-	if not _check(game.campaign_completed and game.menu_mode == "ending", "all anomalies did not complete the campaign"):
-		quit(1)
-		return
-
-	# Saving and loading must preserve excavated triangles.
 	game.save_game()
-	game.credits = 1
-	game.terrain[mine_id]["removed"] = false
-	if not _check(game.load_game(), "saved expedition did not load"):
+	game.point_alive[target] = 1
+	if not _check(game.load_game(), "save could not be loaded"):
 		quit(1)
 		return
-	if not _check(game.terrain[mine_id]["removed"], "excavated triangle was not preserved after loading"):
+	if not _check(game.point_alive[target] == 0, "removed point was not restored"):
+		quit(1)
+		return
+	game.start_game()
+	if not _check(game.screen == "game" and game.dug_faces == 0, "new expedition did not reset excavation"):
 		quit(1)
 		return
 
-	game.start_new_game()
-	if not _check(game.menu_mode == "game" and game.blocks_dug == 0, "new expedition did not reset the mine"):
-		quit(1)
-		return
-
-	print("TERAVEN SIDE-VIEW MINING TESTS PASSED")
+	print("TERAVEN DELAUNAY POINT MESH TESTS PASSED")
 	game.queue_free()
 	await process_frame
 	quit(0)

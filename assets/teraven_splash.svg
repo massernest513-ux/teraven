@@ -1,54 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
-<defs>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293b58"/><stop offset=".55" stop-color="#d28d73"/><stop offset="1" stop-color="#e7b276"/></linearGradient>
- <linearGradient id="soil" x2="0" y2="1"><stop stop-color="#aa7d56"/><stop offset=".42" stop-color="#655b59"/><stop offset="1" stop-color="#263b4e"/></linearGradient>
- <radialGradient id="sun"><stop stop-color="#fff0bd"/><stop offset="1" stop-color="#ffc77e" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="1600" height="900" fill="url(#sky)"/>
-<circle cx="1250" cy="174" r="178" fill="url(#sun)"/><circle cx="1250" cy="174" r="86" fill="#ffe0a0"/>
-<path d="M0 380L150 180 290 332 470 132 650 350 840 170 1015 350 1190 150 1380 330 1510 190 1600 300V610H0Z" fill="#40506a"/>
-<path d="M0 440L175 310 325 398 520 254 705 432 900 265 1080 427 1280 285 1465 410 1600 335V610H0Z" fill="#596b70"/>
-<path d="M0 482Q150 405 300 446T600 430T920 458T1240 428T1600 442V900H0Z" fill="#47634e"/>
-<path d="M0 505Q200 440 380 488T760 469T1130 480T1600 456V900H0Z" fill="#9ca16a" stroke="#344d43" stroke-width="8"/>
-<!-- visible underground cross-section -->
-<path d="M0 505Q200 440 380 488T760 469T1130 480T1600 456V900H0Z" fill="url(#soil)"/>
-<g stroke="#33434c" stroke-width="3">
- <path d="M0 505L175 495 88 655Z" fill="#aa8058"/><path d="M175 495L282 510 88 655Z" fill="#926849"/>
- <path d="M175 495L282 510 260 676Z" fill="#b0875c"/><path d="M282 510L410 480 260 676Z" fill="#825e47"/>
- <path d="M410 480L536 520 455 680Z" fill="#a77c53"/><path d="M410 480L455 680 260 676Z" fill="#8d694d"/>
- <path d="M536 520L700 480 650 690Z" fill="#6d7071"/><path d="M536 520L650 690 455 680Z" fill="#7b7771"/>
- <path d="M700 480L835 510 805 690Z" fill="#5d6871"/><path d="M700 480L805 690 650 690Z" fill="#71787a"/>
- <path d="M835 510L1010 470 970 700Z" fill="#6b7175"/><path d="M835 510L970 700 805 690Z" fill="#555f69"/>
- <path d="M1010 470L1160 500 1130 695Z" fill="#52616e"/><path d="M1010 470L1130 695 970 700Z" fill="#465a68"/>
- <path d="M1160 500L1320 468 1290 720Z" fill="#3e5362"/><path d="M1160 500L1290 720 1130 695Z" fill="#50606b"/>
- <path d="M1320 468L1470 510 1450 720Z" fill="#4a5967"/><path d="M1320 468L1450 720 1290 720Z" fill="#364b5c"/>
- <path d="M1470 510L1600 456 1600 720 1450 720Z" fill="#293e50"/>
- <path d="M0 655L130 635 70 835 0 830Z" fill="#344a5b"/><path d="M130 635L260 676 240 870 70 835Z" fill="#604e54"/>
- <path d="M260 676L455 680 410 870 240 870Z" fill="#405164"/><path d="M455 680L650 690 620 875 410 870Z" fill="#78604f"/>
- <path d="M650 690L805 690 835 890 620 875Z" fill="#344a5b"/><path d="M805 690L970 700 1030 880 835 890Z" fill="#59606a"/>
- <path d="M970 700L1130 695 1210 875 1030 880Z" fill="#394e60"/><path d="M1130 695L1290 720 1390 885 1210 875Z" fill="#6c594d"/>
- <path d="M1290 720L1450 720 1600 810 1600 900 1390 885Z" fill="#2a4052"/>
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293b58"/><stop offset=".56" stop-color="#d28d73"/><stop offset="1" stop-color="#e7b276"/></linearGradient><linearGradient id="soil" x2="0" y2="1"><stop stop-color="#ae8055"/><stop offset="1" stop-color="#513f36"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#sky)"/><circle cx="1260" cy="165" r="90" fill="#ffe1a0"/>
+<path d="M0 390L150 180 290 332 470 132 650 350 840 170 1015 350 1190 150 1380 330 1510 190 1600 300V570H0Z" fill="#40506a"/>
+<path d="M0 470Q170 420 330 455T650 438T970 450T1280 430T1600 445V900H0Z" fill="#769064"/>
+<path d="M0 500Q200 440 380 485T760 468T1130 480T1600 455V900H0Z" fill="url(#soil)" stroke="#304839" stroke-width="12"/>
+<g stroke="#594330" stroke-width="5">
+<path d="M0 500L145 485 95 645Z" fill="#a77750"/><path d="M145 485L295 510 95 645Z" fill="#986e4c"/><path d="M145 485L295 510 265 680Z" fill="#b4865b"/><path d="M295 510L450 478 265 680Z" fill="#8b6348"/><path d="M450 478L600 525 470 700Z" fill="#a87d54"/><path d="M450 478L470 700 265 680Z" fill="#976c4c"/><path d="M600 525L780 482 720 710Z" fill="#ad8056"/><path d="M600 525L720 710 470 700Z" fill="#916746"/><path d="M780 482L950 515 900 700Z" fill="#a47750"/><path d="M780 482L900 700 720 710Z" fill="#b08459"/><path d="M950 515L1110 476 1080 705Z" fill="#926849"/><path d="M950 515L1080 705 900 700Z" fill="#a57a52"/><path d="M1110 476L1280 510 1250 710Z" fill="#b18459"/><path d="M1110 476L1250 710 1080 705Z" fill="#986d4b"/><path d="M1280 510L1455 478 1430 720Z" fill="#9c704d"/><path d="M1280 510L1430 720 1250 710Z" fill="#a67b54"/><path d="M1455 478L1600 455V720L1430 720Z" fill="#8a6146"/><path d="M0 645L180 630 120 865 0 850Z" fill="#624b40"/><path d="M180 630L420 700 380 880 120 865Z" fill="#8b654b"/><path d="M420 700L720 710 680 890 380 880Z" fill="#5e4a40"/><path d="M720 710L900 700 930 890 680 890Z" fill="#795b46"/><path d="M900 700L1080 705 1190 890 930 890Z" fill="#5a493f"/><path d="M1080 705L1250 710 1400 885 1190 890Z" fill="#8d6648"/><path d="M1250 710L1430 720 1600 820V900H1400Z" fill="#57463b"/>
 </g>
-<!-- surface ridge grass and pine trees -->
-<path d="M0 503Q200 438 380 486T760 467T1130 478T1600 454" fill="none" stroke="#263f37" stroke-width="13"/>
-<path d="M0 499Q200 434 380 482T760 463T1130 474T1600 450" fill="none" stroke="#96a66a" stroke-width="6"/>
-<g fill="#203f39">
- <path d="M175 458l-45 95h90zM175 492l-58 110h116zM330 469l-38 78h76zM1010 455l-42 91h84zM1080 456l-52 112h104zM1435 450l-46 98h92z"/>
-</g>
-<!-- little village on the ridge -->
-<g stroke="#65483f" stroke-width="5">
- <path d="M620 440h60v48h-60z" fill="#e5cba3"/><path d="M612 442l38-43 39 43z" fill="#a55e4d"/>
- <path d="M700 426h52v44h-52z" fill="#e2c59d"/><path d="M692 428l34-38 34 38z" fill="#9d5949"/>
- <path d="M775 440h62v50h-62z" fill="#e5cba3"/><path d="M767 442l39-43 39 43z" fill="#a55e4d"/>
-</g>
-<g fill="#ffd27e"><rect x="635" y="455" width="11" height="17"/><rect x="714" y="443" width="10" height="15"/><rect x="790" y="456" width="12" height="18"/></g>
-<!-- turquoise ore seam -->
-<path d="M1120 605L1185 692 1155 780 1120 825 1085 780 1055 692Z" fill="#35c9c7" stroke="#bafbf1" stroke-width="7"/>
-<path d="M1120 605V825L1085 780 1055 692Z" fill="#e5fff6" opacity=".53"/>
-<circle cx="1120" cy="720" r="120" fill="#42e6dc" opacity=".1"/>
-<!-- oil derrick on surface -->
-<g stroke="#283342" stroke-width="10" fill="none" stroke-linecap="round">
- <path d="M350 474L380 355 414 474M364 430H403M370 400H407M380 355L458 396M448 396L441 476"/>
-</g>
+<path d="M0 500Q200 440 380 485T760 468T1130 480T1600 455" fill="none" stroke="#294235" stroke-width="15"/>
+<g fill="#23473f"><path d="M175 455l-45 95h90zM175 490l-58 110h116zM330 465l-38 78h76zM1010 455l-42 91h84zM1080 455l-52 112h104zM1435 450l-46 98h92z"/></g>
+<g stroke="#65483f" stroke-width="5"><path d="M620 438h60v48h-60z" fill="#e5cba3"/><path d="M612 440l38-43 39 43z" fill="#a55e4d"/><path d="M700 424h52v44h-52z" fill="#e2c59d"/><path d="M692 426l34-38 34 38z" fill="#9d5949"/></g>
+<g fill="#e0b88a"><circle cx="150" cy="565" r="5"/><circle cx="225" cy="630" r="4"/><circle cx="370" cy="590" r="5"/><circle cx="540" cy="610" r="4"/><circle cx="760" cy="580" r="5"/><circle cx="910" cy="625" r="4"/><circle cx="1350" cy="600" r="5"/></g>
+<path d="M1118 605L1185 692 1155 780 1120 825 1085 780 1055 692Z" fill="#35c9c7" stroke="#bafbf1" stroke-width="7"/>
 </svg>

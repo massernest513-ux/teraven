@@ -37,7 +37,7 @@ jobs:
           godot --headless --editor --path . --quit 2>&1 | tee /tmp/teraven-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/teraven-import.log; then exit 1; fi
 
-      - name: Run side-view excavation smoke tests
+      - name: Run point-cloud triangulation and vertex-mining tests
         shell: bash
         run: |
           set -euo pipefail

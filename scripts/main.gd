@@ -1,291 +1,326 @@
 extends Node2D
-## TERAVEN — side-view underground exploration and triangular excavation.
-## Terrain is a continuous irregular mesh of independently mineable triangles.
+## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
-const VIEW_SIZE := Vector2(1280.0, 720.0)
+const VIEW := Vector2(1280.0, 720.0)
 const WORLD_W := 2496.0
-const COLS := 52
-const ROWS := 48
-const CELL_W := 48.0
-const CELL_H := 44.0
 const WORLD_BOTTOM := 2450.0
-const PLAYER_HALF_W := 9.0
-const PLAYER_HALF_H := 17.0
-const PLAYER_SPEED := 190.0
+const SURFACE_STEP := 32.0
+const RANDOM_POINTS := 760
+const MIN_SPACING := 48.0
+const POISSON_CELL := 64.0
+const BUCKET_SIZE := 120.0
+const BUCKET_COLS := 21
+const BUCKET_ROWS := 21
+const PLAYER_W := 9.0
+const PLAYER_H := 17.0
+const SPEED := 190.0
 const GRAVITY := 1120.0
-const JUMP_SPEED := 390.0
-const SAVE_PATH := "user://teraven_save.cfg"
+const JUMP := 390.0
+const SAVE_PATH := "user://teraven_pointmesh_save.cfg"
 const NO_TARGET := -10000.0
+const SOIL := Color("#9c704d")
+const SOIL_DARK := Color("#6f503a")
+const ANOMALY_COLORS := [Color("#78e7df"), Color("#b993ff"), Color("#edc875")]
 
-const NAME_POOL := [
-	"Ари", "Мира", "Томас", "Эдда", "Нико", "Лена", "Орен", "Вера",
-	"Сорен", "Илья", "Кира", "Марек", "Далия", "Руна", "Финн", "Альма",
-	"Тео", "Джуно", "Борис", "Элин", "Селла", "Рави", "Нелл", "Оррин"
-]
-const TOWN_NAMES := [
-	"Моссвелл", "Янтарная Лощина", "Тихий Хребет",
-	"Папоротниковый Брод", "Низкая Гавань", "Сумеречье"
-]
-const SOIL_COLORS := [
-	Color("#9c704d"), Color("#a77a52"), Color("#8d6548"),
-	Color("#b18359"), Color("#956746"), Color("#ad8058")
-]
-const STONE_COLORS := [
-	Color("#697078"), Color("#73777a"), Color("#5d6871"),
-	Color("#7c7b76"), Color("#646b73"), Color("#79746f")
-]
-const DEEP_COLORS := [
-	Color("#465461"), Color("#3d4d5b"), Color("#53606b"),
-	Color("#354956"), Color("#4b5665"), Color("#414a58")
-]
-const ANOMALY_COLORS := [
-	Color("#78e7df"), Color("#b993ff"), Color("#edc875")
-]
+const NAMES := ["Ари", "Мира", "Томас", "Эдда", "Нико", "Лена", "Орен", "Вера", "Сорен", "Илья", "Кира", "Марек", "Далия", "Руна", "Финн", "Альма"]
+const TOWNS := ["Моссвелл", "Янтарная Лощина", "Тихий Хребет", "Папоротниковый Брод", "Низкая Гавань", "Сумеречье"]
 
 var rng := RandomNumberGenerator.new()
-var terrain: Array = []
+var points := PackedVector2Array()
+var point_alive := PackedByteArray()
+var point_faces: Array = []
+var point_links: Array = []
+var faces: Array = []
+var buckets: Array = []
+var surface := PackedVector2Array()
 var surface_heights: Array = []
-var surface_points: PackedVector2Array = PackedVector2Array()
 var trees: Array = []
-var settlements: Array = []
+var towns: Array = []
 var anomalies: Array = []
 
-var player_pos := Vector2(1200.0, 170.0)
-var player_velocity := Vector2.ZERO
-var player_grounded := false
-var move_target_x := NO_TARGET
-var camera_offset := Vector2.ZERO
-var selected_tile_id := -1
+var player := Vector2(1200.0, 170.0)
+var velocity := Vector2.ZERO
+var grounded := false
+var camera := Vector2.ZERO
+var move_target := NO_TARGET
+var selected_point := -1
 
 var seed_value := 0
 var credits := 45
-var ore_stock := 0
-var oil_stock := 0
-var stone_stock := 0
+var ore := 0
+var oil := 0
+var stone := 0
 var relics := 0
-var blocks_dug := 0
-var deepest_depth := 0.0
-var tool_level := 1
-var day_number := 1
+var dug_faces := 0
+var deepest := 0.0
+var drill_level := 1
+var day := 1
 var day_clock := 0.0
-var animation_time := 0.0
+var anim := 0.0
 
-var contract_kind := "ore"
+var contract_type := "ore"
 var contract_goal := 6
 var contract_progress := 0
 var contract_reward := 55
 
-var selected_message := "Добро пожаловать в Терравен."
-var audio_player: AudioStreamPlayer
-var menu_mode := "title"
-var menu_return_to := "title"
-var menu_selection := 0
+var notice := "Добро пожаловать в Терравен."
+var audio: AudioStreamPlayer
+var screen := "title"
+var menu_back := "title"
+var menu_choice := 0
 var has_save := false
-var campaign_completed := false
-var title_texture: Texture2D
+var completed := false
+var title_art: Texture2D
 
 
 func _ready() -> void:
-	audio_player = AudioStreamPlayer.new()
-	audio_player.volume_db = -6.0
-	add_child(audio_player)
-	title_texture = load("res://assets/teraven_splash.svg") as Texture2D
+	audio = AudioStreamPlayer.new()
+	audio.volume_db = -6.0
+	add_child(audio)
+	title_art = load("res://assets/teraven_splash.svg") as Texture2D
+	get_window().size_changed.connect(_on_resize)
+	if DisplayServer.get_name() != "headless":
+		get_window().mode = Window.MODE_FULLSCREEN
 	has_save = load_game()
 	if not has_save:
-		generate_world()
-		start_contract()
-	menu_mode = "title"
+		new_world()
+		new_contract()
+	screen = "title"
+	queue_redraw()
+
+
+func _on_resize() -> void:
+	queue_redraw()
+
+
+func toggle_fullscreen() -> void:
+	var win := get_window()
+	if win.mode == Window.MODE_FULLSCREEN or win.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+		win.mode = Window.MODE_WINDOWED
+		win.size = Vector2i(1280, 720)
+		win.position = (DisplayServer.screen_get_size() - win.size) / 2
+	else:
+		win.mode = Window.MODE_FULLSCREEN
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	animation_time += delta
-	if menu_mode != "game":
+	anim += delta
+	if screen != "game":
 		queue_redraw()
 		return
-
 	day_clock += delta
 	if day_clock >= 100.0:
 		day_clock -= 100.0
-		day_number += 1
-		selected_message = "День %d. Торговцы обновили цены." % day_number
-		play_tone(430.0, 0.14)
+		day += 1
+		notice = "День %d. Цены на рынке обновились." % day
 		save_game()
-
-	var direction := 0.0
+	var dir := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		direction -= 1.0
+		dir -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		direction += 1.0
-
-	var speed := PLAYER_SPEED * (1.0 + float(tool_level - 1) * 0.055)
-	if direction != 0.0:
-		move_target_x = NO_TARGET
-		player_velocity.x = direction * speed
-	elif move_target_x != NO_TARGET:
-		var dx := move_target_x - player_pos.x
+		dir += 1.0
+	var speed := SPEED * (1.0 + float(drill_level - 1) * 0.055)
+	if dir != 0.0:
+		move_target = NO_TARGET
+		velocity.x = dir * speed
+	elif move_target != NO_TARGET:
+		var dx := move_target - player.x
 		if absf(dx) < 5.0:
-			move_target_x = NO_TARGET
-			player_velocity.x = move_toward(player_velocity.x, 0.0, speed * 7.0 * delta)
+			move_target = NO_TARGET
+			velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
 		else:
-			player_velocity.x = signf(dx) * speed
+			velocity.x = signf(dx) * speed
 	else:
-		player_velocity.x = move_toward(player_velocity.x, 0.0, speed * 7.0 * delta)
-
-	_step_physics(delta)
-	player_pos.x = clampf(player_pos.x, PLAYER_HALF_W, WORLD_W - PLAYER_HALF_W)
-	player_pos.y = clampf(player_pos.y, 100.0, WORLD_BOTTOM)
-	deepest_depth = maxf(deepest_depth, maxf(0.0, player_pos.y - _surface_y_at(player_pos.x)))
-	camera_offset.x = clampf(player_pos.x - VIEW_SIZE.x * 0.5, 0.0, WORLD_W - VIEW_SIZE.x)
-	camera_offset.y = clampf(player_pos.y - 400.0, 0.0, WORLD_BOTTOM - VIEW_SIZE.y + 100.0)
+		velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
+	_physics(delta)
+	player.x = clampf(player.x, PLAYER_W, WORLD_W - PLAYER_W)
+	player.y = clampf(player.y, 100.0, WORLD_BOTTOM)
+	deepest = maxf(deepest, maxf(0.0, player.y - surface_y(player.x)))
+	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
+	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
 	queue_redraw()
 
 
-func _step_physics(delta: float) -> void:
-	var near_surface := player_pos.y < _surface_y_at(player_pos.x) + 52.0
-	var next_x := player_pos.x + player_velocity.x * delta
-
-	# Walk along the smooth surface profile while the player is still above ground.
-	if near_surface and player_grounded:
-		var surface_y := _surface_y_at(next_x)
-		if _is_solid_at(Vector2(next_x, surface_y + 5.0)):
-			player_pos.x = next_x
-			player_pos.y = surface_y - PLAYER_HALF_H - 1.0
+func _physics(delta: float) -> void:
+	var near_top := player.y < surface_y(player.x) + 52.0
+	var next_x := player.x + velocity.x * delta
+	if near_top and grounded:
+		var top_y := surface_y(next_x)
+		if solid_at(Vector2(next_x, top_y + 5.0)):
+			player.x = next_x
+			player.y = top_y - PLAYER_H - 1.0
 		else:
-			player_pos.x = next_x
-			player_grounded = false
+			player.x = next_x
+			grounded = false
 	else:
-		var horizontal_candidate := Vector2(next_x, player_pos.y)
-		if not _body_hits_solid(horizontal_candidate):
-			player_pos.x = next_x
+		if not body_solid(Vector2(next_x, player.y)):
+			player.x = next_x
 		else:
-			player_velocity.x = 0.0
-			move_target_x = NO_TARGET
-
-	player_velocity.y = minf(player_velocity.y + GRAVITY * delta, 720.0)
-	var next_y := player_pos.y + player_velocity.y * delta
-	var vertical_candidate := Vector2(player_pos.x, next_y)
-	if _body_hits_solid(vertical_candidate):
-		if player_velocity.y > 0.0:
-			player_grounded = true
-		player_velocity.y = 0.0
+			velocity.x = 0.0
+			move_target = NO_TARGET
+	velocity.y = minf(velocity.y + GRAVITY * delta, 720.0)
+	var next_y := player.y + velocity.y * delta
+	if body_solid(Vector2(player.x, next_y)):
+		if velocity.y > 0.0:
+			grounded = true
+		velocity.y = 0.0
 	else:
-		player_pos.y = next_y
-		player_grounded = false
+		player.y = next_y
+		grounded = false
 
 
-func generate_world(forced_seed: int = -1) -> void:
+func new_world(forced_seed: int = -1) -> void:
 	if forced_seed < 0:
 		rng.randomize()
 		seed_value = int(rng.randi())
 	else:
 		seed_value = forced_seed
 	rng.seed = seed_value
-
-	terrain.clear()
+	faces.clear()
+	points = PackedVector2Array()
+	point_alive = PackedByteArray()
+	point_faces.clear()
+	point_links.clear()
+	buckets.clear()
+	surface = PackedVector2Array()
 	surface_heights.clear()
-	surface_points = PackedVector2Array()
 	trees.clear()
-	settlements.clear()
+	towns.clear()
 	anomalies.clear()
 	credits = 45
-	ore_stock = 0
-	oil_stock = 0
-	stone_stock = 0
+	ore = 0
+	oil = 0
+	stone = 0
 	relics = 0
-	blocks_dug = 0
-	deepest_depth = 0.0
-	tool_level = 1
-	day_number = 1
+	dug_faces = 0
+	deepest = 0.0
+	drill_level = 1
+	day = 1
 	day_clock = 0.0
 	contract_progress = 0
-	campaign_completed = false
-	selected_tile_id = -1
-	move_target_x = NO_TARGET
-	player_velocity = Vector2.ZERO
-	player_grounded = false
-
-	_generate_surface()
-	_generate_terrain_mesh()
-	_generate_settlements()
-	_generate_deposits()
-	_generate_anomalies()
-	_generate_trees()
-
-	player_pos = Vector2(WORLD_W * 0.5, _surface_y_at(WORLD_W * 0.5) - PLAYER_HALF_H - 2.0)
-	camera_offset = Vector2(0.0, 0.0)
-	selected_message = "Долина создана · seed %d · копай треугольники под ногами." % seed_value
+	completed = false
+	selected_point = -1
+	move_target = NO_TARGET
+	velocity = Vector2.ZERO
+	grounded = false
+	make_surface()
+	make_mesh()
+	make_towns()
+	make_deposits()
+	make_anomalies()
+	make_trees()
+	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - PLAYER_H - 2.0)
+	camera = Vector2.ZERO
+	notice = "Долина создана · seed %d · удаляй вершины, чтобы обрушать грани." % seed_value
 	queue_redraw()
 
 
-func _generate_surface() -> void:
-	var rough: Array = []
-	for x in range(COLS + 1):
-		rough.append(rng.randf_range(-1.0, 1.0))
-	for x in range(COLS + 1):
-		var smooth_noise := float(rough[maxi(0, x - 1)]) + float(rough[x]) * 2.0 + float(rough[mini(COLS, x + 1)])
-		smooth_noise /= 4.0
-		var world_x := float(x) * CELL_W
-		var hill := sin(float(x) * 0.19) * 24.0 + sin(float(x) * 0.47 + 1.1) * 9.0
-		var little_hill := sin(float(x) * 0.83 + 0.4) * 3.2
-		var y := 210.0 + hill + little_hill + smooth_noise * 9.0
+func make_surface() -> void:
+	var noise_knots: Array = []
+	for i in range(15):
+		noise_knots.append(rng.randf_range(-1.0, 1.0))
+	var x := 0.0
+	while x <= WORLD_W + 0.01:
+		var kp := x / (WORLD_W / 14.0)
+		var ki := clampi(int(floor(kp)), 0, 13)
+		var blend := kp - float(ki)
+		var eased := blend * blend * (3.0 - 2.0 * blend)
+		var noise := lerpf(float(noise_knots[ki]), float(noise_knots[ki + 1]), eased)
+		var hills := sin(x * 0.0041 + 0.5) * 25.0 + sin(x * 0.0085 + 2.0) * 9.0
+		var fine := sin(x * 0.018 + 0.7) * 2.2
+		var y := 210.0 + hills + fine + noise * 5.5
+		surface.append(Vector2(x, y))
 		surface_heights.append(y)
-		surface_points.append(Vector2(world_x, y))
+		x += SURFACE_STEP
 
 
-func _generate_terrain_mesh() -> void:
-	# Vertex jitter is shared between neighboring triangles: the ground is a connected,
-	# imperfect mineral lattice rather than a stack of identical equilateral shapes.
-	var vertices: Array = []
-	for row in range(ROWS + 1):
-		var line: Array = []
-		for col in range(COLS + 1):
-			var world_x := float(col) * CELL_W
-			var surface_y := float(surface_heights[col])
-			var depth_y := float(row) * CELL_H
-			var x_jitter := 0.0
-			var y_jitter := 0.0
-			if col > 0 and col < COLS:
-				x_jitter = rng.randf_range(-4.4, 4.4)
-			if row > 0:
-				var intensity := 1.0 + float(row) * 0.012
-				y_jitter = rng.randf_range(-3.8, 3.8) * intensity
-			if row == 0:
-				y_jitter = rng.randf_range(-1.8, 1.8)
-			line.append(Vector2(world_x + x_jitter, surface_y + depth_y + y_jitter))
-		vertices.append(line)
-
-	for row in range(ROWS):
-		for col in range(COLS):
-			var p00: Vector2 = vertices[row][col]
-			var p10: Vector2 = vertices[row][col + 1]
-			var p01: Vector2 = vertices[row + 1][col]
-			var p11: Vector2 = vertices[row + 1][col + 1]
-			var depth_band := row
-			var base_color := _material_color(depth_band)
-			var alternate_color := _material_color(depth_band)
-			# Alternating and occasional randomized diagonals make the mesh organic.
-			var slash := ((row + col) % 2 == 0)
-			if rng.randf() < 0.19:
-				slash = not slash
-			if slash:
-				_add_triangle(p00, p10, p11, base_color, row, col)
-				_add_triangle(p00, p11, p01, alternate_color, row, col)
-			else:
-				_add_triangle(p00, p10, p01, base_color, row, col)
-				_add_triangle(p10, p11, p01, alternate_color, row, col)
+func surface_y(world_x: float) -> float:
+	if surface.size() < 2:
+		return 210.0
+	var x := clampf(world_x, 0.0, WORLD_W)
+	var i := clampi(int(floor(x / SURFACE_STEP)), 0, surface.size() - 2)
+	var fraction := (x - surface[i].x) / maxf(0.001, surface[i + 1].x - surface[i].x)
+	return lerpf(surface[i].y, surface[i + 1].y, fraction)
 
 
-func _material_color(depth_band: int) -> Color:
-	var palette: Array
-	if depth_band < 7:
-		palette = SOIL_COLORS
-	elif depth_band < 22:
-		palette = STONE_COLORS
-	else:
-		palette = DEEP_COLORS
-	var color: Color = palette[rng.randi_range(0, palette.size() - 1)]
-	var tint := rng.randf_range(-0.035, 0.035)
+func make_mesh() -> void:
+	# Boundary points close the soil volume; inner points are random, not a grid.
+	for p in surface:
+		points.append(p)
+	var y := surface_y(0.0) + 60.0
+	while y < WORLD_BOTTOM - 20.0:
+		points.append(Vector2(0.0, y))
+		y += 70.0
+	y = surface_y(WORLD_W) + 60.0
+	while y < WORLD_BOTTOM - 20.0:
+		points.append(Vector2(WORLD_W, y))
+		y += 70.0
+	var bx := 52.0
+	while bx < WORLD_W - 25.0:
+		points.append(Vector2(bx + rng.randf_range(-5.0, 5.0), WORLD_BOTTOM + rng.randf_range(-3.0, 3.0)))
+		bx += 56.0
+
+	# Poisson-like random points prevent clumps without forming rows or columns.
+	var spatial: Dictionary = {}
+	var accepted := 0
+	var attempts := 0
+	while accepted < RANDOM_POINTS and attempts < RANDOM_POINTS * 70:
+		attempts += 1
+		var x := rng.randf_range(18.0, WORLD_W - 18.0)
+		var y_pos := rng.randf_range(surface_y(x) + 30.0, WORLD_BOTTOM - 28.0)
+		var candidate := Vector2(x, y_pos)
+		var cell := Vector2i(int(floor(x / POISSON_CELL)), int(floor(y_pos / POISSON_CELL)))
+		var spacing := rng.randf_range(MIN_SPACING, MIN_SPACING + 18.0)
+		var valid := true
+		for cy in range(cell.y - 1, cell.y + 2):
+			for cx in range(cell.x - 1, cell.x + 2):
+				var key := Vector2i(cx, cy)
+				if not spatial.has(key):
+					continue
+				for other in spatial[key]:
+					if candidate.distance_to(other) < spacing:
+						valid = false
+						break
+				if not valid:
+					break
+			if not valid:
+				break
+		if valid:
+			points.append(candidate)
+			if not spatial.has(cell):
+				spatial[cell] = []
+			spatial[cell].append(candidate)
+			accepted += 1
+
+	var triangulation: PackedInt32Array = Geometry2D.triangulate_delaunay(points)
+	point_alive.resize(points.size())
+	point_alive.fill(1)
+	for i in range(points.size()):
+		point_faces.append([])
+		point_links.append([])
+	for i in range(0, triangulation.size(), 3):
+		var a_id: int = triangulation[i]
+		var b_id: int = triangulation[i + 1]
+		var c_id: int = triangulation[i + 2]
+		var a: Vector2 = points[a_id]
+		var b: Vector2 = points[b_id]
+		var c: Vector2 = points[c_id]
+		var center := (a + b + c) / 3.0
+		if center.x < 0.0 or center.x > WORLD_W:
+			continue
+		if center.y < surface_y(center.x) - 2.0 or center.y > WORLD_BOTTOM + 2.0:
+			continue
+		if absf(cross(b - a, c - a)) < 60.0:
+			continue
+		add_face(a_id, b_id, c_id)
+	build_buckets()
+
+
+func face_color(center: Vector2) -> Color:
+	var depth := maxf(0.0, center.y - surface_y(center.x))
+	var color := SOIL.lerp(SOIL_DARK, clampf(depth / 2600.0, 0.0, 0.19))
+	var tint := rng.randf_range(-0.022, 0.022)
 	return Color(
 		clampf(color.r + tint, 0.0, 1.0),
 		clampf(color.g + tint, 0.0, 1.0),
@@ -294,289 +329,336 @@ func _material_color(depth_band: int) -> Color:
 	)
 
 
-func _add_triangle(a: Vector2, b: Vector2, c: Vector2, color: Color, row: int, col: int) -> void:
-	var points := PackedVector2Array([a, b, c])
+func add_face(a_id: int, b_id: int, c_id: int) -> void:
+	var a: Vector2 = points[a_id]
+	var b: Vector2 = points[b_id]
+	var c: Vector2 = points[c_id]
+	var tri_points := PackedVector2Array([a, b, c])
 	var center := (a + b + c) / 3.0
-	var tile_kind := "soil"
+	var depth := maxf(0.0, center.y - surface_y(center.x))
 	var hardness := 1
-	if row >= 7 and row < 22:
-		tile_kind = "stone"
+	if depth > 420.0:
 		hardness = 2
-	elif row >= 22:
-		tile_kind = "deep_stone"
+	if depth > 1150.0:
 		hardness = 3
-	var tile_id := terrain.size()
-	terrain.append({
-		"id": tile_id,
-		"points": points,
-		"center": center,
-		"color": color,
-		"row": row,
-		"col": col,
-		"kind": tile_kind,
-		"hardness": hardness,
-		"removed": false,
-		"resource": "",
-		"amount": 0
+	var specks: Array = []
+	for i in range(rng.randi_range(1, 3)):
+		var root_u := sqrt(rng.randf())
+		var v := rng.randf()
+		var pos := a * (1.0 - root_u) + b * (root_u * (1.0 - v)) + c * (root_u * v)
+		specks.append({"pos": pos, "radius": rng.randf_range(0.8, 1.8), "light": rng.randf() < 0.42})
+	var face_id := faces.size()
+	var ids := PackedInt32Array([a_id, b_id, c_id])
+	faces.append({
+		"id": face_id, "vertices": ids, "points": tri_points, "center": center,
+		"color": face_color(center), "depth": depth, "hardness": hardness,
+		"removed": false, "resource": "", "amount": 0, "specks": specks
 	})
+	for id in ids:
+		point_faces[id].append(face_id)
+	link_points(a_id, b_id)
+	link_points(b_id, c_id)
+	link_points(c_id, a_id)
 
 
-func _generate_settlements() -> void:
-	var positions := [WORLD_W * 0.18, WORLD_W * 0.50, WORLD_W * 0.82]
-	for i in range(positions.size()):
-		var x := float(positions[i]) + rng.randf_range(-80.0, 80.0)
+func link_points(a: int, b: int) -> void:
+	if not point_links[a].has(b):
+		point_links[a].append(b)
+	if not point_links[b].has(a):
+		point_links[b].append(a)
+
+
+func build_buckets() -> void:
+	buckets.clear()
+	for i in range(BUCKET_COLS * BUCKET_ROWS):
+		buckets.append([])
+	for face in faces:
+		var p: PackedVector2Array = face["points"]
+		var min_x := minf(p[0].x, minf(p[1].x, p[2].x))
+		var max_x := maxf(p[0].x, maxf(p[1].x, p[2].x))
+		var min_y := minf(p[0].y, minf(p[1].y, p[2].y))
+		var max_y := maxf(p[0].y, maxf(p[1].y, p[2].y))
+		var x0 := clampi(int(floor(min_x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
+		var x1 := clampi(int(floor(max_x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
+		var y0 := clampi(int(floor(min_y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
+		var y1 := clampi(int(floor(max_y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
+		for by in range(y0, y1 + 1):
+			for bx in range(x0, x1 + 1):
+				buckets[by * BUCKET_COLS + bx].append(int(face["id"]))
+
+
+func make_towns() -> void:
+	for position in [WORLD_W * 0.18, WORLD_W * 0.50, WORLD_W * 0.82]:
+		var x := float(position) + rng.randf_range(-80.0, 80.0)
 		var people: Array = []
-		for j in range(rng.randi_range(2, 5)):
+		for i in range(rng.randi_range(2, 5)):
 			people.append({
-				"name": NAME_POOL[rng.randi_range(0, NAME_POOL.size() - 1)],
+				"name": NAMES[rng.randi_range(0, NAMES.size() - 1)],
 				"offset": Vector2(rng.randf_range(-25.0, 25.0), rng.randf_range(-4.0, 3.0)),
 				"phase": rng.randf_range(0.0, TAU)
 			})
-		settlements.append({
-			"pos": Vector2(x, _surface_y_at(x)),
-			"name": TOWN_NAMES[rng.randi_range(0, TOWN_NAMES.size() - 1)],
+		towns.append({
+			"pos": Vector2(x, surface_y(x)),
+			"name": TOWNS[rng.randi_range(0, TOWNS.size() - 1)],
 			"houses": rng.randi_range(2, 5),
 			"people": people
 		})
 
 
-func _generate_deposits() -> void:
-	var used: Dictionary = {}
-	for i in range(88):
-		var row := rng.randi_range(3, ROWS - 4)
-		var col := rng.randi_range(1, COLS - 2)
-		var tile_id := (row * COLS + col) * 2 + rng.randi_range(0, 1)
-		if used.has(tile_id):
-			continue
-		used[tile_id] = true
-		var kind := "ore" if rng.randf() < 0.65 else "oil"
-		terrain[tile_id]["resource"] = kind
-		terrain[tile_id]["amount"] = rng.randi_range(2, 5)
-
-
-func _generate_anomalies() -> void:
-	var used: Dictionary = {}
+func make_deposits() -> void:
+	var placed := 0
 	var attempts := 0
-	while anomalies.size() < 8 and attempts < 300:
+	while placed < 92 and attempts < 6000:
 		attempts += 1
-		var row := rng.randi_range(9, ROWS - 5)
-		var col := rng.randi_range(2, COLS - 3)
-		var tile_id := (row * COLS + col) * 2 + rng.randi_range(0, 1)
-		if used.has(tile_id) or terrain[tile_id]["resource"] != "":
+		var face_id := rng.randi_range(0, faces.size() - 1)
+		var face: Dictionary = faces[face_id]
+		var depth: float = face["depth"]
+		if face["resource"] != "" or depth < 150.0 or depth > 1850.0:
 			continue
-		used[tile_id] = true
-		terrain[tile_id]["resource"] = "anomaly"
+		face["resource"] = "ore" if rng.randf() < 0.66 else "oil"
+		face["amount"] = rng.randi_range(1, 3)
+		faces[face_id] = face
+		placed += 1
+
+
+func make_anomalies() -> void:
+	var attempts := 0
+	while anomalies.size() < 8 and attempts < 6000:
+		attempts += 1
+		var face_id := rng.randi_range(0, faces.size() - 1)
+		var face: Dictionary = faces[face_id]
+		if face["resource"] != "" or float(face["depth"]) < 500.0 or float(face["depth"]) > 2200.0:
+			continue
+		face["resource"] = "anomaly"
+		faces[face_id] = face
 		anomalies.append({
-			"tile_id": tile_id,
-			"pos": terrain[tile_id]["center"],
-			"kind": rng.randi_range(0, 2),
-			"phase": rng.randf_range(0.0, TAU),
-			"discovered": false
+			"face_id": face_id, "pos": face["center"], "kind": rng.randi_range(0, 2),
+			"phase": rng.randf_range(0.0, TAU), "exposed": false, "discovered": false
 		})
 
 
-func _generate_trees() -> void:
+func make_trees() -> void:
 	for i in range(34):
 		var x := rng.randf_range(30.0, WORLD_W - 30.0)
 		var near_town := false
-		for town in settlements:
+		for town in towns:
 			if absf(x - town["pos"].x) < 115.0:
 				near_town = true
 				break
 		if not near_town:
-			trees.append({
-				"pos": Vector2(x, _surface_y_at(x)),
-				"scale": rng.randf_range(0.7, 1.3),
-				"shade": rng.randf_range(0.0, 1.0)
-			})
+			trees.append({"pos": Vector2(x, surface_y(x)), "scale": rng.randf_range(0.7, 1.3), "shade": rng.randf_range(0.0, 1.0)})
 
 
-func _surface_y_at(world_x: float) -> float:
-	var x := clampf(world_x / CELL_W, 0.0, float(COLS))
-	var index := mini(int(floor(x)), COLS - 1)
-	var fraction := x - float(index)
-	return lerpf(float(surface_heights[index]), float(surface_heights[index + 1]), fraction)
-
-
-func _body_hits_solid(center: Vector2) -> bool:
-	var sample_offsets := [
-		Vector2(-PLAYER_HALF_W + 1.0, -PLAYER_HALF_H + 2.0),
-		Vector2(PLAYER_HALF_W - 1.0, -PLAYER_HALF_H + 2.0),
-		Vector2(-PLAYER_HALF_W + 1.0, 0.0),
-		Vector2(PLAYER_HALF_W - 1.0, 0.0),
-		Vector2(-PLAYER_HALF_W + 1.0, PLAYER_HALF_H - 1.0),
-		Vector2(PLAYER_HALF_W - 1.0, PLAYER_HALF_H - 1.0),
-		Vector2(0.0, PLAYER_HALF_H - 1.0)
-	]
-	for offset in sample_offsets:
-		if _is_solid_at(center + offset):
+func solid_at(p: Vector2) -> bool:
+	if p.x < 0.0 or p.x >= WORLD_W:
+		return true
+	if p.y < surface_y(p.x) - 4.0:
+		return false
+	if p.y > WORLD_BOTTOM:
+		return true
+	var bx := clampi(int(floor(p.x / BUCKET_SIZE)), 0, BUCKET_COLS - 1)
+	var by := clampi(int(floor(p.y / BUCKET_SIZE)), 0, BUCKET_ROWS - 1)
+	for face_id in buckets[by * BUCKET_COLS + bx]:
+		var face: Dictionary = faces[face_id]
+		if not face["removed"] and point_in_triangle(p, face["points"]):
 			return true
 	return false
 
 
-func _is_solid_at(point: Vector2) -> bool:
-	if point.x < 0.0 or point.x >= WORLD_W:
-		return true
-	if point.y < _surface_y_at(point.x) - 5.0:
-		return false
-	if point.y > WORLD_BOTTOM:
-		return true
-
-	var col := clampi(int(floor(point.x / CELL_W)), 0, COLS - 1)
-	var estimated_row := int(floor((point.y - _surface_y_at(point.x)) / CELL_H))
-	for row in range(maxi(0, estimated_row - 1), mini(ROWS - 1, estimated_row + 1) + 1):
-		for tile_col in range(maxi(0, col - 1), mini(COLS - 1, col + 1) + 1):
-			var first_id := (row * COLS + tile_col) * 2
-			for tile_offset in range(2):
-				var tile: Dictionary = terrain[first_id + tile_offset]
-				if not tile["removed"] and _point_in_triangle(point, tile["points"]):
-					return true
+func body_solid(p: Vector2) -> bool:
+	var offsets := [
+		Vector2(-PLAYER_W + 1.0, -PLAYER_H + 2.0), Vector2(PLAYER_W - 1.0, -PLAYER_H + 2.0),
+		Vector2(-PLAYER_W + 1.0, 0.0), Vector2(PLAYER_W - 1.0, 0.0),
+		Vector2(-PLAYER_W + 1.0, PLAYER_H - 1.0), Vector2(PLAYER_W - 1.0, PLAYER_H - 1.0),
+		Vector2(0.0, PLAYER_H - 1.0)
+	]
+	for offset in offsets:
+		if solid_at(p + offset):
+			return true
 	return false
 
 
-func _point_in_triangle(p: Vector2, tri: PackedVector2Array) -> bool:
+func point_in_triangle(p: Vector2, tri: PackedVector2Array) -> bool:
 	var a: Vector2 = tri[0]
 	var b: Vector2 = tri[1]
 	var c: Vector2 = tri[2]
-	var d1 := _cross(p - a, b - a)
-	var d2 := _cross(p - b, c - b)
-	var d3 := _cross(p - c, a - c)
-	var has_neg := d1 < -0.02 or d2 < -0.02 or d3 < -0.02
-	var has_pos := d1 > 0.02 or d2 > 0.02 or d3 > 0.02
-	return not (has_neg and has_pos)
+	var d1 := cross(p - a, b - a)
+	var d2 := cross(p - b, c - b)
+	var d3 := cross(p - c, a - c)
+	var neg := d1 < -0.02 or d2 < -0.02 or d3 < -0.02
+	var pos := d1 > 0.02 or d2 > 0.02 or d3 > 0.02
+	return not (neg and pos)
 
 
-func _cross(a: Vector2, b: Vector2) -> float:
+func cross(a: Vector2, b: Vector2) -> float:
 	return a.x * b.y - a.y * b.x
 
 
-func _find_tile_at(world_point: Vector2) -> int:
+func nearest_point(p: Vector2, max_distance: float = 100000.0) -> int:
 	var best := -1
-	var best_distance := 100000.0
-	for tile in terrain:
-		if tile["removed"]:
+	var best_d := max_distance
+	for i in range(points.size()):
+		if point_alive[i] == 0:
 			continue
-		if _point_in_triangle(world_point, tile["points"]):
-			return int(tile["id"])
-		var distance: float = world_point.distance_to(tile["center"])
-		if distance < best_distance and distance < 30.0:
-			best_distance = distance
-			best = int(tile["id"])
+		var d := p.distance_to(points[i])
+		if d < best_d:
+			best_d = d
+			best = i
 	return best
 
 
-func _nearest_tile_to_player() -> int:
-	var best := -1
-	var best_distance := 100000.0
-	for tile in terrain:
-		if tile["removed"]:
+func nearest_for_player() -> int:
+	return nearest_point(player, 104.0 + float(drill_level - 1) * 16.0)
+
+
+func edge_has_face(a: int, b: int) -> bool:
+	for face_id in point_faces[a]:
+		var face: Dictionary = faces[face_id]
+		if face["removed"]:
 			continue
-		var distance: float = player_pos.distance_to(tile["center"])
-		if distance < best_distance:
-			best_distance = distance
-			best = int(tile["id"])
-	return best if best_distance <= 78.0 + float(tool_level - 1) * 12.0 else -1
+		var ids: PackedInt32Array = face["vertices"]
+		for id in ids:
+			if id == b:
+				return true
+	return false
 
 
-func start_contract() -> void:
-	contract_kind = "ore" if rng.randf() < 0.65 else "oil"
+func erase_point_geometry(point_id: int) -> Array:
+	var affected: Array = point_faces[point_id].duplicate()
+	var edge_candidates: Array = []
+	for face_id in affected:
+		var face: Dictionary = faces[face_id]
+		face["removed"] = true
+		faces[face_id] = face
+		var ids: PackedInt32Array = face["vertices"]
+		for i in range(3):
+			var a: int = ids[i]
+			var b: int = ids[(i + 1) % 3]
+			if a != point_id and b != point_id:
+				edge_candidates.append(Vector2i(a, b))
+			if a != point_id:
+				point_faces[a].erase(face_id)
+	for neighbor in point_links[point_id].duplicate():
+		point_links[neighbor].erase(point_id)
+	for edge in edge_candidates:
+		if not edge_has_face(edge.x, edge.y):
+			point_links[edge.x].erase(edge.y)
+			point_links[edge.y].erase(edge.x)
+	point_links[point_id].clear()
+	point_faces[point_id].clear()
+	point_alive[point_id] = 0
+	if selected_point == point_id:
+		selected_point = -1
+	return affected
+
+
+func new_contract() -> void:
+	contract_type = "ore" if rng.randf() < 0.65 else "oil"
 	contract_goal = rng.randi_range(5, 8)
 	contract_progress = 0
 	contract_reward = 45 + contract_goal * 10
 
 
-func mine_selected() -> void:
-	var tile_id := selected_tile_id
-	if tile_id < 0 or tile_id >= terrain.size() or terrain[tile_id]["removed"]:
-		tile_id = _nearest_tile_to_player()
-	if tile_id < 0:
-		selected_message = "Выбери треугольник земли рядом с персонажем."
+func mine_nearest() -> void:
+	var point_id := selected_point
+	if point_id < 0 or point_id >= points.size() or point_alive[point_id] == 0:
+		point_id = nearest_for_player()
+	if point_id < 0:
+		notice = "Подойди к вершине сетки и нажми E."
 		return
-	mine_tile(tile_id)
+	mine_point(point_id)
 
 
-func mine_tile(tile_id: int) -> void:
-	if tile_id < 0 or tile_id >= terrain.size():
+func mine_point(point_id: int) -> void:
+	if point_id < 0 or point_id >= points.size() or point_alive[point_id] == 0:
 		return
-	var tile: Dictionary = terrain[tile_id]
-	if tile["removed"]:
-		selected_message = "Здесь уже пустота. Выбери соседний треугольник."
+	var reach := 104.0 + float(drill_level - 1) * 16.0
+	if player.distance_to(points[point_id]) > reach:
+		selected_point = point_id
+		move_target = clampf(points[point_id].x, 30.0, WORLD_W - 30.0)
+		notice = "Подойди ближе к отмеченной вершине."
 		return
-
-	var reach := 82.0 + float(tool_level - 1) * 15.0
-	if player_pos.distance_to(tile["center"]) > reach:
-		selected_tile_id = tile_id
-		selected_message = "Слишком далеко. Подойди ближе к отмеченному треугольнику."
+	var affected: Array = point_faces[point_id].duplicate()
+	if affected.is_empty():
+		notice = "У этой точки больше нет связей с землёй."
 		return
-
-	if int(tile["hardness"]) > tool_level:
-		selected_message = "Порода слишком твёрдая. Нужен бур уровня %d." % int(tile["hardness"])
+	var required := 1
+	for face_id in affected:
+		required = maxi(required, int(faces[face_id]["hardness"]))
+	if required > drill_level:
+		notice = "Связанные пласты слишком твёрдые. Нужен бур уровня %d." % required
 		play_tone(135.0, 0.12)
 		return
-
-	if ore_stock + oil_stock >= 36:
-		selected_message = "Рюкзак переполнен. Продай руду и нефть в поселении."
+	if ore + oil >= 36:
+		notice = "Рюкзак переполнен. Вернись к поселению и продай добычу."
 		return
 
-	tile["removed"] = true
-	terrain[tile_id] = tile
-	blocks_dug += 1
-	selected_tile_id = -1
+	var ore_gain := 0
+	var oil_gain := 0
+	var stone_gain := 0
+	var exposed := 0
+	for face_id in affected:
+		var face: Dictionary = faces[face_id]
+		match face["resource"]:
+			"ore":
+				ore_gain += int(face["amount"])
+			"oil":
+				oil_gain += int(face["amount"])
+			"anomaly":
+				exposed += 1
+				for i in range(anomalies.size()):
+					if int(anomalies[i]["face_id"]) == face_id:
+						anomalies[i]["exposed"] = true
+			_:
+				stone_gain += 1
 
-	match tile["resource"]:
-		"ore":
-			ore_stock += int(tile["amount"])
-			if contract_kind == "ore":
-				contract_progress = mini(contract_goal, contract_progress + int(tile["amount"]))
-			selected_message = "Руда добыта: +%d. Пробито треугольников: %d." % [int(tile["amount"]), blocks_dug]
-			play_tone(600.0, 0.17)
-		"oil":
-			oil_stock += int(tile["amount"])
-			if contract_kind == "oil":
-				contract_progress = mini(contract_goal, contract_progress + int(tile["amount"]))
-			selected_message = "Нефтяная жила вскрыта: +%d. Пробито треугольников: %d." % [int(tile["amount"]), blocks_dug]
-			play_tone(245.0, 0.2)
-		"anomaly":
-			stone_stock += 1
-			selected_message = "Ты вскрыл пласт с аномальной энергией. Нажми F рядом, чтобы изучить."
-			play_tone(850.0, 0.22)
-		_:
-			if tile["kind"] == "soil":
-				stone_stock += 1
-				selected_message = "Снят пласт мягкой земли. Треугольников выкопано: %d." % blocks_dug
-			else:
-				stone_stock += 2
-				selected_message = "Каменная порода разбита. Треугольников выкопано: %d." % blocks_dug
-			play_tone(360.0 if tile["kind"] == "soil" else 490.0, 0.12)
+	ore += ore_gain
+	oil += oil_gain
+	stone += stone_gain
+	if contract_type == "ore":
+		contract_progress = mini(contract_goal, contract_progress + ore_gain)
+	else:
+		contract_progress = mini(contract_goal, contract_progress + oil_gain)
+	var removed := affected.size()
+	erase_point_geometry(point_id)
+	dug_faces += removed
 
+	if ore_gain > 0 or oil_gain > 0:
+		notice = "Удалена точка и %d граней · руда +%d · нефть +%d." % [removed, ore_gain, oil_gain]
+		play_tone(600.0 if ore_gain > 0 else 250.0, 0.2)
+	elif exposed > 0:
+		notice = "Точка удалена вместе с %d гранями. Открыта аномалия!" % removed
+		play_tone(850.0, 0.24)
+	else:
+		notice = "Точка и %d связанных граней удалены. Земля осыпалась." % removed
+		play_tone(390.0, 0.14)
 	save_game()
 	queue_redraw()
 
 
-func scan_nearby() -> void:
-	var best_index := -1
-	var best_distance := 100000.0
+func scan_anomaly() -> void:
+	var best := -1
+	var best_d := 100000.0
 	for i in range(anomalies.size()):
-		if anomalies[i]["discovered"]:
+		if anomalies[i]["discovered"] or not anomalies[i]["exposed"]:
 			continue
-		var distance: float = player_pos.distance_to(anomalies[i]["pos"])
-		if distance < best_distance:
-			best_distance = distance
-			best_index = i
-	if best_index < 0 or best_distance > 94.0:
-		selected_message = "Аномалия не видна рядом. Прокопайся глубже и ищи фиолетовое свечение."
+		var d: float = player.distance_to(anomalies[i]["pos"])
+		if d < best_d:
+			best_d = d
+			best = i
+	if best < 0 or best_d > 104.0:
+		notice = "Сигналов рядом нет. Сначала вскрой светящийся пласт."
 		return
-
-	anomalies[best_index]["discovered"] = true
+	anomalies[best]["discovered"] = true
 	relics += 1
 	credits += 15
-	selected_message = "Аномалия изучена: реликт %d/8 · +15 кредитов." % relics
+	notice = "Аномалия изучена: реликт %d/8 · +15 кредитов." % relics
 	if relics >= anomalies.size():
-		campaign_completed = true
-		menu_mode = "ending"
-		menu_selection = 0
+		completed = true
+		screen = "ending"
+		menu_choice = 0
 		credits += 250
-		selected_message = "Сердце Терравена пробуждено. Тайна глубин раскрыта!"
+		notice = "Сердце Терравена пробуждено. Тайна глубин раскрыта!"
 		play_tone(1050.0, 0.45)
 	else:
 		play_tone(920.0, 0.28)
@@ -584,667 +666,612 @@ func scan_nearby() -> void:
 	queue_redraw()
 
 
-func trade_at_settlement() -> void:
-	if not _near_settlement():
-		selected_message = "Торговля доступна наверху, рядом с домами."
-		return
-	if ore_stock + oil_stock <= 0:
-		selected_message = "Пока нечего продавать. Прокопайся до руды или нефти."
-		return
+func near_town() -> bool:
+	for town in towns:
+		if player.distance_to(town["pos"] + Vector2(0.0, -10.0)) < 100.0:
+			return true
+	return false
 
-	var ore_price := 6 + int((seed_value % 5 + day_number) % 4)
-	var oil_price := 9 + int((seed_value % 6 + day_number * 2) % 5)
-	var total := ore_stock * ore_price + oil_stock * oil_price
+
+func trade() -> void:
+	if not near_town():
+		notice = "Торговля доступна наверху, рядом с домами."
+		return
+	if ore + oil <= 0:
+		notice = "Пока нечего продавать. Прокопайся до руды или нефти."
+		return
+	var ore_price := 6 + int((seed_value % 5 + day) % 4)
+	var oil_price := 9 + int((seed_value % 6 + day * 2) % 5)
+	var total := ore * ore_price + oil * oil_price
 	credits += total
-	selected_message = "Продано: +%d кредитов · руда %d · нефть %d." % [total, ore_price, oil_price]
-	ore_stock = 0
-	oil_stock = 0
+	notice = "Продано: +%d кредитов · руда %d · нефть %d." % [total, ore_price, oil_price]
+	ore = 0
+	oil = 0
 	if contract_progress >= contract_goal:
 		credits += contract_reward
-		selected_message += " Контракт выполнен: бонус +%d!" % contract_reward
-		start_contract()
+		notice += " Контракт выполнен: бонус +%d!" % contract_reward
+		new_contract()
 	play_tone(735.0, 0.22)
 	save_game()
 
 
-func upgrade_tool() -> void:
-	if not _near_settlement():
-		selected_message = "Улучшения доступны у мастерской в поселении."
+func upgrade() -> void:
+	if not near_town():
+		notice = "Улучшения доступны у мастерской в поселении."
 		return
-	if tool_level >= 3:
-		selected_message = "Бур уже максимального уровня."
+	if drill_level >= 3:
+		notice = "Бур уже максимального уровня."
 		return
-	var cost := 90 * tool_level
+	var cost := 90 * drill_level
 	if credits < cost:
-		selected_message = "Улучшение стоит %d кредитов." % cost
+		notice = "Улучшение стоит %d кредитов." % cost
 		return
 	credits -= cost
-	tool_level += 1
-	selected_message = "Бур улучшен до уровня %d. Теперь можно брать твёрдые пласты." % tool_level
+	drill_level += 1
+	notice = "Бур улучшен до уровня %d." % drill_level
 	play_tone(810.0, 0.24)
 	save_game()
 
 
-func talk_to_villager() -> void:
+func talk() -> void:
 	var nearest: Dictionary = {}
-	var nearest_distance := 100000.0
-	for town in settlements:
-		var distance: float = player_pos.distance_to(town["pos"])
-		if distance < nearest_distance:
-			nearest_distance = distance
+	var nearest_d := 100000.0
+	for town in towns:
+		var d: float = player.distance_to(town["pos"])
+		if d < nearest_d:
+			nearest_d = d
 			nearest = town
-	if nearest.is_empty() or nearest_distance > 95.0:
-		selected_message = "Подойди к жителям поселения и нажми C."
+	if nearest.is_empty() or nearest_d > 95.0:
+		notice = "Подойди к жителям поселения и нажми C."
 		return
 	var people: Array = nearest["people"]
 	var person: Dictionary = people[rng.randi_range(0, people.size() - 1)]
 	var lines := [
 		"Под холмами есть старые туннели. Мы слышим там гул.",
-		"Мягкую землю копать легко, но глубже начинаются камни.",
+		"Каждая вершина держит несколько треугольных пластов.",
 		"Фиолетовый свет — след древней энергии.",
 		"Не забывай возвращаться наверх и продавать добычу.",
-		"Говорят, в самом низу спрятано сердце долины."
+		"В глубине треугольники становятся крепче."
 	]
-	selected_message = "%s из %s: «%s»" % [
-		person["name"], nearest["name"], lines[rng.randi_range(0, lines.size() - 1)]
-	]
+	notice = "%s из %s: «%s»" % [person["name"], nearest["name"], lines[rng.randi_range(0, lines.size() - 1)]]
 	play_tone(510.0, 0.12)
 
 
-func _near_settlement() -> bool:
-	for town in settlements:
-		if player_pos.distance_to(town["pos"] + Vector2(0.0, -10.0)) < 100.0:
-			return true
-	return false
-
-
-func _handle_world_click(screen_point: Vector2) -> void:
-	var world_point := screen_point + camera_offset
-	var tile_id := _find_tile_at(world_point)
-	if tile_id >= 0:
-		selected_tile_id = tile_id
-		var tile: Dictionary = terrain[tile_id]
-		var material_name := "земля" if tile["kind"] == "soil" else "камень"
-		if tile["kind"] == "deep_stone":
-			material_name = "глубинная порода"
-		selected_message = "%s · глубина %.0f м · E или ЛКМ — выкопать треугольник." % [
-			material_name, maxf(0.0, tile["center"].y - _surface_y_at(tile["center"].x))
-		]
-		if player_pos.distance_to(tile["center"]) <= 82.0 + float(tool_level - 1) * 15.0:
-			mine_tile(tile_id)
-		else:
-			move_target_x = clampf(tile["center"].x, 30.0, WORLD_W - 30.0)
-		return
-
-	for town in settlements:
-		var town_screen: Vector2 = town["pos"] - camera_offset
-		if screen_point.distance_to(town_screen + Vector2(0.0, -25.0)) < 58.0:
-			move_target_x = float(town["pos"].x)
-			selected_message = "%s · дома: %d · жители: %d." % [
-				town["name"], town["houses"], town["people"].size()
-			]
+func world_click(screen_pos: Vector2) -> void:
+	var world_pos: Vector2 = screen_pos + camera
+	for town in towns:
+		var town_screen: Vector2 = town["pos"] - camera
+		if screen_pos.distance_to(town_screen + Vector2(0.0, -25.0)) < 58.0:
+			move_target = float(town["pos"].x)
+			notice = "%s · дома: %d · жители: %d." % [town["name"], town["houses"], town["people"].size()]
 			return
-
-	move_target_x = clampf(world_point.x, 30.0, WORLD_W - 30.0)
-	selected_message = "Идём по поверхности. Чтобы копать, выбери треугольник под ногами."
+	var id := nearest_point(world_pos, 92.0)
+	if id >= 0:
+		selected_point = id
+		var depth := maxf(0.0, points[id].y - surface_y(points[id].x))
+		notice = "Вершина сетки · глубина %.0f м · E или ЛКМ — удалить точку и её связи." % depth
+		if player.distance_to(points[id]) <= 104.0 + float(drill_level - 1) * 16.0:
+			mine_point(id)
+		else:
+			move_target = clampf(points[id].x, 30.0, WORLD_W - 30.0)
+		return
+	move_target = clampf(world_pos.x, 30.0, WORLD_W - 30.0)
+	notice = "Иди по поверхности. Выбирай точки сетки под ногами, чтобы копать."
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F11:
-			var window := get_window()
-			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		var key: InputEventKey = event as InputEventKey
+		if key.keycode == KEY_F11 or (key.keycode == KEY_ENTER and key.alt_pressed):
+			toggle_fullscreen()
 			return
-		if menu_mode != "game":
-			_handle_menu_key(event.keycode)
+		if screen != "game":
+			menu_key(key.keycode)
 			return
-		match event.keycode:
+		match key.keycode:
 			KEY_E:
-				mine_selected()
+				mine_nearest()
 			KEY_F:
-				scan_nearby()
+				scan_anomaly()
 			KEY_T:
-				trade_at_settlement()
+				trade()
 			KEY_U:
-				upgrade_tool()
+				upgrade()
 			KEY_C:
-				talk_to_villager()
+				talk()
 			KEY_SPACE:
-				if player_grounded:
-					player_velocity.y = -JUMP_SPEED
-					player_grounded = false
-					play_tone(310.0, 0.09)
+				if grounded:
+					velocity.y = -JUMP
+					grounded = false
 			KEY_F1:
-				generate_world()
-				start_contract()
+				new_world()
+				new_contract()
 				save_game()
 			KEY_F5:
 				save_game()
 			KEY_ESCAPE:
 				save_game()
-				menu_mode = "pause"
-				menu_selection = 0
+				screen = "pause"
+				menu_choice = 0
 				queue_redraw()
 
 	if event is InputEventMouseButton and event.pressed:
-		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
-		var screen_position: Vector2 = mouse_event.position
-		if menu_mode != "game":
-			if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-				_handle_menu_click(screen_position)
+		var mouse: InputEventMouseButton = event as InputEventMouseButton
+		var pos: Vector2 = mouse.position
+		if screen != "game":
+			if mouse.button_index == MOUSE_BUTTON_LEFT:
+				menu_click(pos)
 			return
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if Rect2(1072.0, 12.0, 168.0, 58.0).has_point(screen_position):
-				generate_world()
-				start_contract()
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			if Rect2(1120.0, 12.0, 120.0, 56.0).has_point(pos):
+				toggle_fullscreen()
+			elif Rect2(980.0, 12.0, 130.0, 56.0).has_point(pos):
+				new_world()
+				new_contract()
 				save_game()
-				return
-			if Rect2(900.0, 12.0, 150.0, 58.0).has_point(screen_position):
+			elif Rect2(860.0, 12.0, 110.0, 56.0).has_point(pos):
 				save_game()
-				return
-			_handle_world_click(screen_position)
-		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
-			var world_point: Vector2 = screen_position + camera_offset
-			move_target_x = clampf(world_point.x, 30.0, WORLD_W - 30.0)
-			selected_message = "Путь проложен. Двигайся вдоль поверхности или прыгай через уступы."
+			else:
+				world_click(pos)
+		elif mouse.button_index == MOUSE_BUTTON_RIGHT:
+			var wp: Vector2 = pos + camera
+			move_target = clampf(wp.x, 30.0, WORLD_W - 30.0)
+			notice = "Путь проложен. Двигайся вдоль поверхности или прыгай через уступы."
 
 
 func _draw() -> void:
-	if menu_mode == "title":
-		_draw_title_menu()
+	if screen == "title":
+		draw_title()
 		return
-	if menu_mode == "help" and menu_return_to == "title":
-		_draw_title_backdrop()
-		_draw_help_menu()
+	if screen == "help" and menu_back == "title":
+		draw_title_backdrop()
+		draw_help()
 		return
+	draw_world()
+	if screen == "pause":
+		draw_pause()
+	elif screen == "help":
+		draw_help()
+	elif screen == "ending":
+		draw_ending()
 
-	_draw_game_world()
-	if menu_mode == "pause":
-		_draw_pause_menu()
-	elif menu_mode == "help":
-		_draw_help_menu()
-	elif menu_mode == "ending":
-		_draw_ending_menu()
 
-
-func _draw_game_world() -> void:
-	_draw_sky()
-	draw_set_transform(-camera_offset, 0.0, Vector2.ONE)
-	_draw_distant_ridges()
-	_draw_terrain()
-	_draw_surface_details()
-	_draw_settlements()
-	_draw_anomalies()
-	_draw_player()
+func draw_world() -> void:
+	draw_sky()
+	draw_set_transform(-camera, 0.0, Vector2.ONE)
+	draw_ridges()
+	draw_terrain()
+	draw_surface()
+	draw_towns()
+	draw_anomalies()
+	draw_player()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_hud()
+	draw_hud()
 
 
-func _draw_sky() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color("#667b8a"))
-	draw_rect(Rect2(0.0, 0.0, VIEW_SIZE.x, 250.0), Color("#f0ad76"))
-	draw_rect(Rect2(0.0, 190.0, VIEW_SIZE.x, 190.0), Color("#d88e70"))
+func draw_sky() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#667b8a"))
+	draw_rect(Rect2(0.0, 0.0, VIEW.x, 250.0), Color("#f0ad76"))
+	draw_rect(Rect2(0.0, 190.0, VIEW.x, 190.0), Color("#d88e70"))
 	draw_circle(Vector2(1020.0, 180.0), 72.0, Color("#ffd18b"))
-	draw_circle(Vector2(1020.0, 180.0), 93.0, _alpha(Color("#ffcd84"), 0.12))
-	# Layered distant silhouettes make the surface read clearly as a side view.
+	draw_circle(Vector2(1020.0, 180.0), 93.0, alpha(Color("#ffcd84"), 0.12))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(0, 300), Vector2(150, 178), Vector2(270, 280), Vector2(440, 145),
 		Vector2(590, 290), Vector2(760, 168), Vector2(925, 290), Vector2(1100, 150),
 		Vector2(1280, 294), Vector2(1280, 520), Vector2(0, 520)
 	]), Color("#576477"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, 350), Vector2(210, 242), Vector2(360, 342), Vector2(535, 228),
-		Vector2(720, 350), Vector2(900, 238), Vector2(1080, 352), Vector2(1280, 245),
-		Vector2(1280, 530), Vector2(0, 530)
-	]), Color("#566b68"))
-	for i in range(7):
-		var cloud_x := fposmod(float(i) * 203.0 + 74.0, 1280.0)
-		var cloud_y := 72.0 + float(i % 3) * 44.0
-		draw_circle(Vector2(cloud_x, cloud_y), 18.0, _alpha(Color("#fff0d0"), 0.18))
-		draw_circle(Vector2(cloud_x + 21.0, cloud_y + 4.0), 14.0, _alpha(Color("#fff0d0"), 0.15))
 
 
-func _draw_distant_ridges() -> void:
+func draw_ridges() -> void:
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(0.0, _surface_y_at(0.0) + 100.0),
-		Vector2(350.0, 280.0), Vector2(650.0, 310.0), Vector2(930.0, 270.0),
-		Vector2(1300.0, 315.0), Vector2(1650.0, 264.0), Vector2(2050.0, 325.0),
-		Vector2(WORLD_W, _surface_y_at(WORLD_W) + 100.0),
-		Vector2(WORLD_W, WORLD_BOTTOM), Vector2(0.0, WORLD_BOTTOM)
+		Vector2(0, surface_y(0) + 100), Vector2(350, 280), Vector2(650, 310),
+		Vector2(930, 270), Vector2(1300, 315), Vector2(1650, 264),
+		Vector2(2050, 325), Vector2(WORLD_W, surface_y(WORLD_W) + 100),
+		Vector2(WORLD_W, WORLD_BOTTOM), Vector2(0, WORLD_BOTTOM)
 	]), Color("#31434b"))
 
 
-func _draw_terrain() -> void:
-	var visible := Rect2(camera_offset - Vector2(60.0, 60.0), VIEW_SIZE + Vector2(120.0, 120.0))
-	for tile in terrain:
-		if tile["removed"]:
+func draw_terrain() -> void:
+	var visible := Rect2(camera - Vector2(60.0, 60.0), VIEW + Vector2(120.0, 120.0))
+	for face in faces:
+		if face["removed"]:
 			continue
-		var center: Vector2 = tile["center"]
+		var center: Vector2 = face["center"]
 		if not visible.has_point(center):
 			continue
-		var points: PackedVector2Array = tile["points"]
-		draw_colored_polygon(points, tile["color"])
-		draw_polyline(
-			PackedVector2Array([points[0], points[1], points[2], points[0]]),
-			Color("#25333c"), 1.15
-		)
-		_draw_tile_detail(tile)
-
-
-func _draw_tile_detail(tile: Dictionary) -> void:
-	var p: Vector2 = tile["center"]
-	match tile["resource"]:
-		"ore":
-			draw_circle(p, 12.0, _alpha(Color("#70d8dc"), 0.14))
+		var poly: PackedVector2Array = face["points"]
+		draw_colored_polygon(poly, face["color"])
+		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]), Color("#59402f"), 1.4)
+		for speck in face["specks"]:
+			var speck_color := Color("#e0b98b") if speck["light"] else Color("#654733")
+			draw_circle(speck["pos"], float(speck["radius"]), alpha(speck_color, 0.56))
+		if face["resource"] == "ore":
 			draw_colored_polygon(PackedVector2Array([
-				p + Vector2(0.0, -10.0), p + Vector2(8.0, 1.0),
-				p + Vector2(2.0, 9.0), p + Vector2(-7.0, 4.0)
+				center + Vector2(0, -9), center + Vector2(7, 0),
+				center + Vector2(1, 8), center + Vector2(-7, 3)
 			]), Color("#9fe4df"))
-			draw_line(p + Vector2(-3.0, 2.0), p + Vector2(2.0, -6.0), Color("#effff0"), 1.5)
-		"oil":
-			draw_circle(p, 10.0, Color("#282735"))
-			draw_circle(p, 5.0, Color("#8c86b2"))
-			draw_arc(p, 13.0, 0.0, TAU, 22, Color("#c2b5ed"), 1.5)
-		"anomaly":
-			var pulse := 1.0 + sin(animation_time * 2.4 + float(tile["id"])) * 0.15
-			draw_circle(p, 15.0 * pulse, _alpha(Color("#b58cff"), 0.13))
-			draw_arc(p, 13.0 * pulse, 0.0, TAU, 26, Color("#c39cff"), 1.8)
-			draw_colored_polygon(PackedVector2Array([
-				p + Vector2(0.0, -9.0), p + Vector2(7.0, 0.0),
-				p + Vector2(0.0, 10.0), p + Vector2(-7.0, 0.0)
-			]), Color("#d9b8ff"))
+		elif face["resource"] == "oil":
+			draw_circle(center, 7.0, Color("#282735"))
+			draw_circle(center, 3.0, Color("#8c86b2"))
+
+	for id in range(points.size()):
+		if point_alive[id] != 0 and visible.has_point(points[id]):
+			draw_circle(points[id], 1.65, Color("#503a2c"))
+	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
+		draw_arc(points[selected_point], 12.0 + sin(anim * 7.0) * 1.2, 0.0, TAU, 30, Color("#fff1c8"), 1.8)
 
 
-func _draw_surface_details() -> void:
-	# A narrow living grass layer follows the gently rolling top contour.
-	var grass_line := PackedVector2Array()
-	for point in surface_points:
-		grass_line.append(point + Vector2(0.0, -1.0))
-	draw_polyline(grass_line, Color("#263f35"), 8.0)
-	draw_polyline(grass_line, Color("#81945e"), 4.0)
+func draw_surface() -> void:
+	var line := PackedVector2Array()
+	for p in surface:
+		line.append(p + Vector2(0, -1))
+	draw_polyline(line, Color("#263f35"), 8.0)
+	draw_polyline(line, Color("#81945e"), 4.0)
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
-		var s: float = tree["scale"]
+		var scale: float = tree["scale"]
 		var leaf := Color("#23483f").lerp(Color("#37644c"), float(tree["shade"]))
-		draw_line(p, p + Vector2(0.0, -22.0 * s), Color("#51453a"), 4.0 * s)
+		draw_line(p, p + Vector2(0, -22.0 * scale), Color("#51453a"), 4.0 * scale)
 		draw_colored_polygon(PackedVector2Array([
-			p + Vector2(0.0, -68.0 * s),
-			p + Vector2(22.0 * s, -24.0 * s),
-			p + Vector2(-22.0 * s, -24.0 * s)
+			p + Vector2(0, -68.0 * scale), p + Vector2(22.0 * scale, -24.0 * scale),
+			p + Vector2(-22.0 * scale, -24.0 * scale)
 		]), leaf.darkened(0.08))
 		draw_colored_polygon(PackedVector2Array([
-			p + Vector2(0.0, -48.0 * s),
-			p + Vector2(27.0 * s, -6.0 * s),
-			p + Vector2(-27.0 * s, -6.0 * s)
+			p + Vector2(0, -48.0 * scale), p + Vector2(27.0 * scale, -6.0 * scale),
+			p + Vector2(-27.0 * scale, -6.0 * scale)
 		]), leaf)
 
 
-func _draw_settlements() -> void:
-	for town_index in range(settlements.size()):
-		var town: Dictionary = settlements[town_index]
+func draw_towns() -> void:
+	for town in towns:
 		var p: Vector2 = town["pos"]
-		draw_line(p + Vector2(-72.0, 0.0), p + Vector2(72.0, 0.0), Color("#a58a61"), 3.0)
-		var house_count: int = int(town["houses"])
-		for house_index in range(house_count):
-			var col := house_index % 3
-			var row := int(house_index / 3)
+		draw_line(p + Vector2(-72, 0), p + Vector2(72, 0), Color("#a58a61"), 3)
+		for h in range(int(town["houses"])):
+			var col := h % 3
+			var row := int(h / 3)
 			var hp := p + Vector2(float(col - 1) * 43.0 - 20.0, -15.0 - float(row) * 4.0)
-			draw_rect(Rect2(hp, Vector2(34.0, 24.0)), Color("#e0c49a"))
+			draw_rect(Rect2(hp, Vector2(34, 24)), Color("#e0c49a"))
 			draw_colored_polygon(PackedVector2Array([
-				hp + Vector2(-5.0, 2.0), hp + Vector2(17.0, -18.0), hp + Vector2(39.0, 2.0)
+				hp + Vector2(-5, 2), hp + Vector2(17, -18), hp + Vector2(39, 2)
 			]), Color("#a65d4b"))
-			draw_rect(Rect2(hp + Vector2(7.0, 9.0), Vector2(7.0, 10.0)), Color("#f0b968"))
-			draw_rect(Rect2(hp + Vector2(22.0, 10.0), Vector2(7.0, 14.0)), Color("#6a4f42"))
+			draw_rect(Rect2(hp + Vector2(7, 9), Vector2(7, 10)), Color("#f0b968"))
+			draw_rect(Rect2(hp + Vector2(22, 10), Vector2(7, 14)), Color("#6a4f42"))
 		for person in town["people"]:
-			var offset: Vector2 = person["offset"]
-			var bob := sin(animation_time * 2.5 + float(person["phase"])) * 1.4
-			var vp := p + offset + Vector2(0.0, -7.0 + bob)
-			draw_circle(vp + Vector2(0.0, 6.0), 7.0, Color("#3a3b3e"))
-			draw_circle(vp, 5.0, Color("#f1d4aa"))
-			draw_line(vp + Vector2(0.0, 4.0), vp + Vector2(0.0, 16.0), Color("#536d80"), 3.0)
-		draw_string(ThemeDB.fallback_font, p + Vector2(-54.0, -91.0), town["name"], HORIZONTAL_ALIGNMENT_LEFT, 115, 13, Color("#fff0cf"))
+			var bob := sin(anim * 2.5 + float(person["phase"])) * 1.4
+			var vp: Vector2 = p + person["offset"] + Vector2(0, -7 + bob)
+			draw_circle(vp + Vector2(0, 6), 7, Color("#3a3b3e"))
+			draw_circle(vp, 5, Color("#f1d4aa"))
+			draw_line(vp + Vector2(0, 4), vp + Vector2(0, 16), Color("#536d80"), 3)
+		draw_string(ThemeDB.fallback_font, p + Vector2(-54, -91), town["name"], HORIZONTAL_ALIGNMENT_LEFT, 115, 13, Color("#fff0cf"))
 
 
-func _draw_anomalies() -> void:
+func draw_anomalies() -> void:
 	for anomaly in anomalies:
-		if anomaly["discovered"]:
+		if anomaly["discovered"] or not anomaly["exposed"]:
 			continue
 		var p: Vector2 = anomaly["pos"]
-		var phase: float = animation_time * 1.8 + float(anomaly["phase"])
+		var phase: float = anim * 1.8 + float(anomaly["phase"])
 		var col: Color = ANOMALY_COLORS[int(anomaly["kind"])]
-		var radius := 20.0 + sin(phase) * 3.0
-		draw_circle(p, radius + 10.0, _alpha(col, 0.07))
-		draw_arc(p, radius, 0.0, TAU, 40, _alpha(col, 0.8), 2.0)
+		var radius := 18.0 + sin(phase) * 3.0
+		draw_circle(p, radius + 10, alpha(col, 0.08))
+		draw_arc(p, radius, 0, TAU, 40, alpha(col, 0.82), 2)
 		for k in range(4):
 			var angle: float = phase + float(k) * TAU / 4.0
-			draw_circle(p + Vector2(cos(angle), sin(angle)) * 30.0, 2.6, col)
+			draw_circle(p + Vector2(cos(angle), sin(angle)) * 29.0, 2.5, col)
 
 
-func _draw_player() -> void:
-	var bob := sin(animation_time * 8.0) * (1.3 if player_grounded else 0.0)
-	draw_circle(player_pos + Vector2(0.0, 15.0), 12.0, _alpha(Color("#111820"), 0.35))
-	if move_target_x != NO_TARGET:
-		draw_arc(Vector2(move_target_x, _surface_y_at(move_target_x) - 8.0), 9.0, 0.0, TAU, 24, Color("#f2d89e"), 1.4)
+func draw_player() -> void:
+	var bob := sin(anim * 8.0) * (1.3 if grounded else 0.0)
+	draw_circle(player + Vector2(0, 15), 12, alpha(Color("#111820"), 0.35))
+	if move_target != NO_TARGET:
+		draw_arc(Vector2(move_target, surface_y(move_target) - 8), 9, 0, TAU, 24, Color("#f2d89e"), 1.4)
 	draw_colored_polygon(PackedVector2Array([
-		player_pos + Vector2(-8.0, -12.0 + bob),
-		player_pos + Vector2(8.0, -12.0 + bob),
-		player_pos + Vector2(9.0, 12.0 + bob),
-		player_pos + Vector2(-9.0, 12.0 + bob)
+		player + Vector2(-8, -12 + bob), player + Vector2(8, -12 + bob),
+		player + Vector2(9, 12 + bob), player + Vector2(-9, 12 + bob)
 	]), Color("#bd895f"))
-	draw_circle(player_pos + Vector2(0.0, -18.0 + bob), 7.0, Color("#f0d0a6"))
-	draw_arc(player_pos + Vector2(0.0, -19.0 + bob), 7.0, PI, TAU, 16, Color("#394a53"), 2.5)
-	draw_line(player_pos + Vector2(8.0, -4.0), player_pos + Vector2(14.0, 8.0), Color("#ddd3ba"), 2.5)
+	draw_circle(player + Vector2(0, -18 + bob), 7, Color("#f0d0a6"))
+	draw_arc(player + Vector2(0, -19 + bob), 7, PI, TAU, 16, Color("#394a53"), 2.5)
 
 
-func _draw_hud() -> void:
-	draw_rect(Rect2(0.0, 0.0, VIEW_SIZE.x, 82.0), Color("#151e2a"))
-	draw_rect(Rect2(0.0, 80.0, VIEW_SIZE.x, 2.0), Color("#59665f"))
-	draw_string(ThemeDB.fallback_font, Vector2(30.0, 36.0), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#eadbbd"))
-	draw_string(ThemeDB.fallback_font, Vector2(32.0, 59.0), "МИР ПОД НОГАМИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fb0a2"))
-	draw_string(ThemeDB.fallback_font, Vector2(255.0, 31.0), "ДЕНЬ %02d" % day_number, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e4d7b8"))
-	draw_string(ThemeDB.fallback_font, Vector2(255.0, 55.0), "ГЛУБИНА %.0f м" % deepest_depth, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#91b9b1"))
-	draw_string(ThemeDB.fallback_font, Vector2(430.0, 31.0), "РУДА %02d" % ore_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d3e2d6"))
-	draw_string(ThemeDB.fallback_font, Vector2(535.0, 31.0), "НЕФТЬ %02d" % oil_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c7b9e8"))
-	draw_string(ThemeDB.fallback_font, Vector2(650.0, 31.0), "РЕЛИКТЫ %d/8" % relics, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#87e3d8"))
-	draw_string(ThemeDB.fallback_font, Vector2(650.0, 56.0), "КРЕДИТЫ %d" % credits, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#efce8c"))
-	draw_string(ThemeDB.fallback_font, Vector2(800.0, 31.0), "БУР УР.%d" % tool_level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b3c9b4"))
-	draw_string(ThemeDB.fallback_font, Vector2(800.0, 55.0), "ВЫКОПАНО %d" % blocks_dug, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#b3c9b4"))
-	_draw_button(Rect2(900.0, 12.0, 150.0, 56.0), "СОХРАНИТЬ", Color("#334b4b"))
-	_draw_button(Rect2(1072.0, 12.0, 168.0, 56.0), "НОВАЯ ДОЛИНА", Color("#675343"))
-
-	draw_rect(Rect2(0.0, 638.0, VIEW_SIZE.x, 82.0), Color("#151e2a"))
-	draw_rect(Rect2(0.0, 638.0, VIEW_SIZE.x, 2.0), Color("#59665f"))
+func draw_hud() -> void:
+	draw_rect(Rect2(0, 0, VIEW.x, 82), Color("#151e2a"))
+	draw_rect(Rect2(0, 80, VIEW.x, 2), Color("#59665f"))
+	draw_string(ThemeDB.fallback_font, Vector2(30, 36), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#eadbbd"))
+	draw_string(ThemeDB.fallback_font, Vector2(32, 59), "МИР ПОД НОГАМИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fb0a2"))
+	draw_string(ThemeDB.fallback_font, Vector2(255, 31), "ДЕНЬ %02d" % day, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e4d7b8"))
+	draw_string(ThemeDB.fallback_font, Vector2(255, 55), "ГЛУБИНА %.0f м" % deepest, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(430, 31), "РУДА %02d" % ore, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d3e2d6"))
+	draw_string(ThemeDB.fallback_font, Vector2(535, 31), "НЕФТЬ %02d" % oil, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c7b9e8"))
+	draw_string(ThemeDB.fallback_font, Vector2(650, 31), "РЕЛИКТЫ %d/8" % relics, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#87e3d8"))
+	draw_string(ThemeDB.fallback_font, Vector2(650, 56), "КРЕДИТЫ %d" % credits, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#efce8c"))
+	draw_string(ThemeDB.fallback_font, Vector2(790, 31), "БУР УР.%d" % drill_level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b3c9b4"))
+	draw_string(ThemeDB.fallback_font, Vector2(790, 55), "ТОЧЕК %d" % points.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#b3c9b4"))
+	button_draw(Rect2(860, 12, 110, 56), "СОХРАНИТЬ", Color("#334b4b"))
+	button_draw(Rect2(980, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#675343"))
+	button_draw(Rect2(1120, 12, 120, 56), "ЭКРАН F11", Color("#3f5260"))
+	draw_rect(Rect2(0, 638, VIEW.x, 82), Color("#151e2a"))
+	draw_rect(Rect2(0, 638, VIEW.x, 2), Color("#59665f"))
 	var contract_text := "КОНТРАКТ: сдать %d ед. %s · %d/%d · награда %d" % [
-		contract_goal, "руды" if contract_kind == "ore" else "нефти", contract_progress, contract_goal, contract_reward
+		contract_goal, "руды" if contract_type == "ore" else "нефти", contract_progress, contract_goal, contract_reward
 	]
-	draw_string(ThemeDB.fallback_font, Vector2(30.0, 662.0), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 590, 13, Color("#e8d8b8"))
-	draw_string(ThemeDB.fallback_font, Vector2(30.0, 693.0), selected_message, HORIZONTAL_ALIGNMENT_LEFT, 770, 12, Color("#b8c9bd"))
-	draw_string(ThemeDB.fallback_font, Vector2(815.0, 662.0), "A/D ИДТИ · ПРОБЕЛ ПРЫЖОК · ЛКМ КОПАТЬ · E КОПАТЬ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
-	draw_string(ThemeDB.fallback_font, Vector2(815.0, 686.0), "F СКАН · T ТОРГОВЛЯ · U БУР · C ЖИТЕЛИ · ESC ПАУЗА", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(30, 662), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 590, 13, Color("#e8d8b8"))
+	draw_string(ThemeDB.fallback_font, Vector2(30, 693), notice, HORIZONTAL_ALIGNMENT_LEFT, 770, 12, Color("#b8c9bd"))
+	draw_string(ThemeDB.fallback_font, Vector2(815, 662), "A/D ИДТИ · ПРОБЕЛ ПРЫЖОК · ЛКМ УДАЛЯЕТ ТОЧКУ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(815, 686), "E КОПАТЬ · F СКАН · T ТОРГОВЛЯ · U БУР · ESC ПАУЗА", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#91b9b1"))
 
 
-func _draw_button(rect: Rect2, label: String, color: Color) -> void:
+func button_draw(rect: Rect2, label: String, color: Color) -> void:
 	draw_rect(rect, color)
 	draw_rect(rect, color.lightened(0.18), false, 1.2)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(12.0, 34.0), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20.0, 12, Color("#f2e7d0"))
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(12, 34), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 12, Color("#f2e7d0"))
 
 
-func _draw_title_backdrop() -> void:
-	if title_texture != null:
-		draw_texture_rect(title_texture, Rect2(Vector2.ZERO, VIEW_SIZE), false)
+func draw_title_backdrop() -> void:
+	if title_art != null:
+		draw_texture_rect(title_art, Rect2(Vector2.ZERO, VIEW), false)
 	else:
-		_draw_sky()
-	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07111d"), 0.2))
+		draw_sky()
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07111d"), 0.2))
 
 
-func _draw_title_menu() -> void:
-	_draw_title_backdrop()
-	draw_rect(Rect2(62.0, 72.0, 535.0, 584.0), _alpha(Color("#111a27"), 0.90))
-	draw_rect(Rect2(62.0, 72.0, 535.0, 584.0), _alpha(Color("#eacb91"), 0.72), false, 1.5)
-	draw_string(ThemeDB.fallback_font, Vector2(108.0, 174.0), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color("#f0dfc0"))
-	draw_string(ThemeDB.fallback_font, Vector2(110.0, 210.0), "ТЫ КОПАЕШЬ НЕ В БЛОКИ. ТЫ КОПАЕШЬ В МИР.", HORIZONTAL_ALIGNMENT_LEFT, 440, 13, Color("#a9d0c4"))
-	draw_line(Vector2(110.0, 232.0), Vector2(545.0, 232.0), _alpha(Color("#d4ad72"), 0.75), 1.5)
-	draw_string(ThemeDB.fallback_font, Vector2(110.0, 268.0), "Исследуй недра треугольной земли.", HORIZONTAL_ALIGNMENT_LEFT, 440, 16, Color("#d1d8ce"))
+func draw_title() -> void:
+	draw_title_backdrop()
+	draw_rect(Rect2(62, 72, 535, 584), alpha(Color("#111a27"), 0.90))
+	draw_rect(Rect2(62, 72, 535, 584), alpha(Color("#eacb91"), 0.72), false, 1.5)
+	draw_string(ThemeDB.fallback_font, Vector2(108, 174), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 52, Color("#f0dfc0"))
+	draw_string(ThemeDB.fallback_font, Vector2(110, 210), "ТЫ КОПАЕШЬ НЕ В БЛОКИ. ТЫ КОПАЕШЬ В МИР.", HORIZONTAL_ALIGNMENT_LEFT, 440, 13, Color("#a9d0c4"))
+	draw_line(Vector2(110, 232), Vector2(545, 232), alpha(Color("#d4ad72"), 0.75), 1.5)
+	draw_string(ThemeDB.fallback_font, Vector2(110, 268), "Исследуй недра треугольной земли.", HORIZONTAL_ALIGNMENT_LEFT, 440, 16, Color("#d1d8ce"))
 	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
 	for i in range(4):
-		_draw_menu_button(Rect2(115.0, 315.0 + float(i) * 68.0, 415.0, 54.0), labels[i], i == menu_selection, i == 1 and not has_save)
-	draw_string(ThemeDB.fallback_font, Vector2(110.0, 612.0), "2D СБОКУ · НЕРЕГУЛЯРНЫЕ ПОРОДЫ · РУЧНАЯ ДОБЫЧА", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
-	draw_string(ThemeDB.fallback_font, Vector2(820.0, 660.0), "F11 — ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 330, 13, Color("#f0dfc0"))
+		menu_button(Rect2(115, 315 + float(i) * 68.0, 415, 54), labels[i], i == menu_choice, i == 1 and not has_save)
+	draw_string(ThemeDB.fallback_font, Vector2(110, 612), "СЛУЧАЙНЫЕ ТОЧКИ · НЕРЕГУЛЯРНЫЕ ТРЕУГОЛЬНИКИ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
+	draw_string(ThemeDB.fallback_font, Vector2(820, 660), "F11 / ALT+ENTER — ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 380, 13, Color("#f0dfc0"))
 
 
-func _draw_pause_menu() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.66))
-	draw_rect(Rect2(405.0, 165.0, 470.0, 410.0), Color("#17232c"))
-	draw_rect(Rect2(405.0, 165.0, 470.0, 410.0), _alpha(Color("#eacb91"), 0.75), false, 2.0)
-	draw_string(ThemeDB.fallback_font, Vector2(530.0, 232.0), "ЭКСПЕДИЦИЯ НА ПАУЗЕ", HORIZONTAL_ALIGNMENT_LEFT, 280, 23, Color("#f0dfc0"))
+func draw_pause() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.66))
+	draw_rect(Rect2(405, 165, 470, 410), Color("#17232c"))
+	draw_rect(Rect2(405, 165, 470, 410), alpha(Color("#eacb91"), 0.75), false, 2)
+	draw_string(ThemeDB.fallback_font, Vector2(530, 232), "ЭКСПЕДИЦИЯ НА ПАУЗЕ", HORIZONTAL_ALIGNMENT_LEFT, 280, 23, Color("#f0dfc0"))
 	var labels := ["ПРОДОЛЖИТЬ", "НОВАЯ ДОЛИНА", "УПРАВЛЕНИЕ", "В ГЛАВНОЕ МЕНЮ"]
 	for i in range(4):
-		_draw_menu_button(Rect2(450.0, 267.0 + float(i) * 62.0, 380.0, 50.0), labels[i], i == menu_selection)
+		menu_button(Rect2(450, 267 + float(i) * 62.0, 380, 50), labels[i], i == menu_choice)
 
 
-func _draw_ending_menu() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.76))
-	draw_rect(Rect2(320.0, 160.0, 640.0, 430.0), Color("#17232c"))
-	draw_rect(Rect2(320.0, 160.0, 640.0, 430.0), _alpha(Color("#eacb91"), 0.82), false, 2.0)
-	draw_circle(Vector2(640.0, 282.0), 74.0, _alpha(Color("#39dacc"), 0.12))
-	draw_arc(Vector2(640.0, 282.0), 55.0 + sin(animation_time * 2.0) * 4.0, 0.0, TAU, 64, Color("#6de9d9"), 3.0)
+func draw_ending() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.76))
+	draw_rect(Rect2(320, 160, 640, 430), Color("#17232c"))
+	draw_rect(Rect2(320, 160, 640, 430), alpha(Color("#eacb91"), 0.82), false, 2)
+	draw_circle(Vector2(640, 282), 74, alpha(Color("#39dacc"), 0.12))
+	draw_arc(Vector2(640, 282), 55 + sin(anim * 2.0) * 4, 0, TAU, 64, Color("#6de9d9"), 3)
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(640.0, 210.0), Vector2(681.0, 274.0), Vector2(663.0, 339.0),
-		Vector2(640.0, 357.0), Vector2(617.0, 339.0), Vector2(599.0, 274.0)
+		Vector2(640, 210), Vector2(681, 274), Vector2(663, 339),
+		Vector2(640, 357), Vector2(617, 339), Vector2(599, 274)
 	]), Color("#72e5d6"))
-	draw_string(ThemeDB.fallback_font, Vector2(448.0, 395.0), "СЕРДЦЕ ДОЛИНЫ ПРОБУЖДЕНО", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, Color("#f0dfc0"))
-	draw_string(ThemeDB.fallback_font, Vector2(430.0, 425.0), "Восемь реликтов найдены. Тайна глубин раскрыта.", HORIZONTAL_ALIGNMENT_LEFT, 430, 14, Color("#c4d5ca"))
-	_draw_menu_button(Rect2(450.0, 450.0, 380.0, 50.0), "НОВАЯ ЭКСПЕДИЦИЯ", menu_selection == 0)
-	_draw_menu_button(Rect2(450.0, 514.0, 380.0, 50.0), "В ГЛАВНОЕ МЕНЮ", menu_selection == 1)
+	draw_string(ThemeDB.fallback_font, Vector2(448, 395), "СЕРДЦЕ ДОЛИНЫ ПРОБУЖДЕНО", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, Color("#f0dfc0"))
+	draw_string(ThemeDB.fallback_font, Vector2(430, 425), "Восемь реликтов найдены. Тайна глубин раскрыта.", HORIZONTAL_ALIGNMENT_LEFT, 430, 14, Color("#c4d5ca"))
+	menu_button(Rect2(450, 450, 380, 50), "НОВАЯ ЭКСПЕДИЦИЯ", menu_choice == 0)
+	menu_button(Rect2(450, 514, 380, 50), "В ГЛАВНОЕ МЕНЮ", menu_choice == 1)
 
 
-func _draw_help_menu() -> void:
-	if menu_return_to == "title":
-		_draw_title_backdrop()
+func draw_help() -> void:
+	if menu_back == "title":
+		draw_title_backdrop()
 	else:
-		draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.68))
-	draw_rect(Rect2(300.0, 100.0, 680.0, 525.0), Color("#17232c"))
-	draw_rect(Rect2(300.0, 100.0, 680.0, 525.0), _alpha(Color("#eacb91"), 0.75), false, 2.0)
-	draw_string(ThemeDB.fallback_font, Vector2(390.0, 164.0), "УПРАВЛЕНИЕ И ПРАВИЛА", HORIZONTAL_ALIGNMENT_LEFT, 520, 27, Color("#f0dfc0"))
+		draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07101a"), 0.68))
+	draw_rect(Rect2(300, 100, 680, 525), Color("#17232c"))
+	draw_rect(Rect2(300, 100, 680, 525), alpha(Color("#eacb91"), 0.75), false, 2)
+	draw_string(ThemeDB.fallback_font, Vector2(390, 164), "УПРАВЛЕНИЕ И ПРАВИЛА", HORIZONTAL_ALIGNMENT_LEFT, 520, 27, Color("#f0dfc0"))
 	var controls := [
 		["A / D или стрелки", "Ходить влево и вправо"],
-		["Пробел", "Прыгать через уступы"],
-		["Левая кнопка мыши", "Выбрать или выкопать треугольник"],
-		["E", "Выкопать выбранный треугольник"],
-		["F", "Исследовать близкую аномалию"],
-		["T", "Продать руду и нефть в поселении"],
-		["U", "Улучшить бур в поселении"],
+		["Пробел", "Прыгать через уступы и ямы"],
+		["Левая кнопка мыши", "Удалить ближайшую точку и её связи"],
+		["E", "Удалить ближайшую к персонажу точку"],
+		["F", "Исследовать открытую аномалию"],
+		["T / U", "Торговля / улучшение бура"],
 		["C", "Поговорить с жителем"],
 		["Правая кнопка мыши", "Идти вдоль поверхности"],
-		["F5 / F1 / ESC / F11", "Сохранить / новая долина / пауза / экран"]
+		["F11 / Alt+Enter", "Полноэкранный режим / окно"],
+		["F5 / F1 / ESC", "Сохранить / новая долина / пауза"]
 	]
 	for i in range(controls.size()):
 		var y := 207.0 + float(i) * 32.0
-		draw_string(ThemeDB.fallback_font, Vector2(365.0, y), controls[i][0], HORIZONTAL_ALIGNMENT_LEFT, 205, 13, Color("#e8c58a"))
-		draw_string(ThemeDB.fallback_font, Vector2(590.0, y), controls[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 13, Color("#d1d8ce"))
-	_draw_menu_button(Rect2(455.0, 562.0, 370.0, 48.0), "НАЗАД", true)
+		draw_string(ThemeDB.fallback_font, Vector2(365, y), controls[i][0], HORIZONTAL_ALIGNMENT_LEFT, 205, 13, Color("#e8c58a"))
+		draw_string(ThemeDB.fallback_font, Vector2(590, y), controls[i][1], HORIZONTAL_ALIGNMENT_LEFT, 340, 13, Color("#d1d8ce"))
+	menu_button(Rect2(455, 562, 370, 48), "НАЗАД", true)
 
 
-func _draw_menu_button(rect: Rect2, label: String, selected: bool, disabled: bool = false) -> void:
+func menu_button(rect: Rect2, label: String, selected: bool, disabled: bool = false) -> void:
 	var fill := Color("#6a543c") if selected else Color("#263743")
 	if disabled:
 		fill = Color("#283039")
 	draw_rect(rect, fill)
-	draw_rect(rect, _alpha(Color("#eacb91"), 0.72 if selected else 0.35), false, 1.4)
+	draw_rect(rect, alpha(Color("#eacb91"), 0.72 if selected else 0.35), false, 1.4)
 	if selected:
-		draw_rect(Rect2(rect.position.x + 7.0, rect.position.y + 7.0, 3.0, rect.size.y - 14.0), Color("#f0d39a"))
+		draw_rect(Rect2(rect.position.x + 7, rect.position.y + 7, 3, rect.size.y - 14), Color("#f0d39a"))
 	var text_color := Color("#8e9692") if disabled else Color("#f3e5cd")
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20.0, rect.size.y * 0.66), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38.0, 15, text_color)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(20, rect.size.y * 0.66), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 38, 15, text_color)
 
 
-func _handle_menu_key(key: int) -> void:
-	if menu_mode == "help":
+func menu_key(key: int) -> void:
+	if screen == "help":
 		if key == KEY_ESCAPE or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
-			menu_mode = menu_return_to
-			menu_selection = 0
+			screen = menu_back
+			menu_choice = 0
 		return
-	if menu_mode == "ending":
+	if screen == "ending":
 		if key == KEY_UP or key == KEY_DOWN:
-			menu_selection = 1 - menu_selection
+			menu_choice = 1 - menu_choice
 		elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
-			_activate_menu_selection()
+			activate_menu()
 		return
-	if key == KEY_ESCAPE and menu_mode == "pause":
-		menu_mode = "game"
+	if key == KEY_ESCAPE and screen == "pause":
+		screen = "game"
 		return
 	if key == KEY_UP:
-		menu_selection = wrapi(menu_selection - 1, 0, 4)
+		menu_choice = wrapi(menu_choice - 1, 0, 4)
 	elif key == KEY_DOWN:
-		menu_selection = wrapi(menu_selection + 1, 0, 4)
+		menu_choice = wrapi(menu_choice + 1, 0, 4)
 	elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
-		_activate_menu_selection()
+		activate_menu()
 
 
-func _activate_menu_selection() -> void:
-	if menu_mode == "title":
-		match menu_selection:
+func activate_menu() -> void:
+	if screen == "title":
+		match menu_choice:
 			0:
-				start_new_game()
+				start_game()
 			1:
 				if has_save:
-					menu_mode = "ending" if campaign_completed else "game"
-					selected_message = "Сохранённая экспедиция продолжена."
+					screen = "ending" if completed else "game"
 			2:
-				menu_return_to = "title"
-				menu_mode = "help"
+				menu_back = "title"
+				screen = "help"
 			3:
 				get_tree().quit()
-	elif menu_mode == "pause":
-		match menu_selection:
+	elif screen == "pause":
+		match menu_choice:
 			0:
-				menu_mode = "game"
+				screen = "game"
 			1:
-				start_new_game()
+				start_game()
 			2:
-				menu_return_to = "pause"
-				menu_mode = "help"
+				menu_back = "pause"
+				screen = "help"
 			3:
 				save_game()
-				menu_mode = "title"
-				menu_selection = 0
-	elif menu_mode == "ending":
-		match menu_selection:
-			0:
-				start_new_game()
-			1:
-				menu_mode = "title"
-				menu_selection = 0
+				screen = "title"
+				menu_choice = 0
+	elif screen == "ending":
+		if menu_choice == 0:
+			start_game()
+		else:
+			screen = "title"
+			menu_choice = 0
 	queue_redraw()
 
 
-func start_new_game() -> void:
-	generate_world()
-	start_contract()
-	menu_mode = "game"
-	menu_selection = 0
+func start_game() -> void:
+	new_world()
+	new_contract()
+	screen = "game"
+	menu_choice = 0
 	play_tone(680.0, 0.22)
 	save_game()
 	queue_redraw()
 
 
-func _handle_menu_click(p: Vector2) -> void:
-	if menu_mode == "help":
-		if Rect2(455.0, 562.0, 370.0, 48.0).has_point(p):
-			menu_mode = menu_return_to
-			menu_selection = 0
+func menu_click(pos: Vector2) -> void:
+	if screen == "help":
+		if Rect2(455, 562, 370, 48).has_point(pos):
+			screen = menu_back
+			menu_choice = 0
 		return
-	if menu_mode == "ending":
+	if screen == "ending":
 		for i in range(2):
-			if Rect2(450.0, 450.0 + float(i) * 64.0, 380.0, 50.0).has_point(p):
-				menu_selection = i
-				_activate_menu_selection()
+			if Rect2(450, 450 + float(i) * 64.0, 380, 50).has_point(pos):
+				menu_choice = i
+				activate_menu()
 				return
-	var base_y := 315.0 if menu_mode == "title" else 267.0
+	var base_y := 315.0 if screen == "title" else 267.0
 	for i in range(4):
-		var rect := Rect2(115.0, base_y + float(i) * 68.0, 415.0, 54.0) if menu_mode == "title" else Rect2(450.0, base_y + float(i) * 62.0, 380.0, 50.0)
-		if rect.has_point(p):
-			menu_selection = i
-			_activate_menu_selection()
+		var rect := Rect2(115, base_y + float(i) * 68.0, 415, 54) if screen == "title" else Rect2(450, base_y + float(i) * 62.0, 380, 50)
+		if rect.has_point(pos):
+			menu_choice = i
+			activate_menu()
 			return
 
 
-func _alpha(color: Color, amount: float) -> Color:
-	return Color(color.r, color.g, color.b, clampf(amount, 0.0, 1.0))
-
-
-func make_audio() -> void:
-	if audio_player == null:
-		audio_player = AudioStreamPlayer.new()
-		add_child(audio_player)
+func alpha(c: Color, amount: float) -> Color:
+	return Color(c.r, c.g, c.b, clampf(amount, 0.0, 1.0))
 
 
 func play_tone(freq: float, duration: float = 0.2) -> void:
-	make_audio()
 	var stream := AudioStreamGenerator.new()
 	stream.mix_rate = 22050
 	stream.buffer_length = 0.4
-	audio_player.stream = stream
-	audio_player.play()
-	var playback = audio_player.get_stream_playback()
+	audio.stream = stream
+	audio.play()
+	var playback = audio.get_stream_playback()
 	if playback is AudioStreamGeneratorPlayback:
-		var frame_count := int(22050.0 * duration)
-		for i in range(frame_count):
+		for i in range(int(22050.0 * duration)):
 			var t := float(i) / 22050.0
 			var envelope := exp(-t * 13.0)
-			var overtone := sin(TAU * freq * 2.01 * t) * 0.18
-			var sample := (sin(TAU * freq * t) * 0.78 + overtone) * envelope * 0.16
+			var sample := (sin(TAU * freq * t) * 0.78 + sin(TAU * freq * 2.01 * t) * 0.18) * envelope * 0.16
 			playback.push_frame(Vector2(sample, sample))
 
 
 func save_game() -> void:
-	var config := ConfigFile.new()
-	config.set_value("game", "seed", seed_value)
-	config.set_value("game", "credits", credits)
-	config.set_value("game", "ore_stock", ore_stock)
-	config.set_value("game", "oil_stock", oil_stock)
-	config.set_value("game", "stone_stock", stone_stock)
-	config.set_value("game", "relics", relics)
-	config.set_value("game", "campaign_completed", campaign_completed)
-	config.set_value("game", "tool_level", tool_level)
-	config.set_value("game", "day_number", day_number)
-	config.set_value("game", "day_clock", day_clock)
-	config.set_value("game", "contract_kind", contract_kind)
-	config.set_value("game", "contract_goal", contract_goal)
-	config.set_value("game", "contract_progress", contract_progress)
-	config.set_value("game", "contract_reward", contract_reward)
-	config.set_value("game", "blocks_dug", blocks_dug)
-	config.set_value("game", "deepest_depth", deepest_depth)
-	config.set_value("player", "position", player_pos)
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "seed", seed_value)
+	cfg.set_value("game", "credits", credits)
+	cfg.set_value("game", "ore", ore)
+	cfg.set_value("game", "oil", oil)
+	cfg.set_value("game", "stone", stone)
+	cfg.set_value("game", "relics", relics)
+	cfg.set_value("game", "completed", completed)
+	cfg.set_value("game", "drill_level", drill_level)
+	cfg.set_value("game", "day", day)
+	cfg.set_value("game", "day_clock", day_clock)
+	cfg.set_value("game", "contract_type", contract_type)
+	cfg.set_value("game", "contract_goal", contract_goal)
+	cfg.set_value("game", "contract_progress", contract_progress)
+	cfg.set_value("game", "contract_reward", contract_reward)
+	cfg.set_value("game", "dug_faces", dug_faces)
+	cfg.set_value("game", "deepest", deepest)
+	cfg.set_value("player", "position", player)
 	var removed := PackedInt32Array()
-	for tile in terrain:
-		if tile["removed"]:
-			removed.append(int(tile["id"]))
-	config.set_value("world", "removed", removed)
+	for i in range(point_alive.size()):
+		if point_alive[i] == 0:
+			removed.append(i)
+	cfg.set_value("world", "removed_points", removed)
 	var found := PackedInt32Array()
 	for i in range(anomalies.size()):
 		if anomalies[i]["discovered"]:
 			found.append(i)
-	config.set_value("world", "found_anomalies", found)
-	var error := config.save(SAVE_PATH)
-	if error == OK:
+	cfg.set_value("world", "found_anomalies", found)
+	var err := cfg.save(SAVE_PATH)
+	if err == OK:
 		has_save = true
 	else:
-		selected_message = "Не удалось записать сохранение (код %d)." % error
+		notice = "Не удалось записать сохранение (код %d)." % err
 	queue_redraw()
 
 
 func load_game() -> bool:
-	var config := ConfigFile.new()
-	if config.load(SAVE_PATH) != OK:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
 		return false
-	var saved_seed := int(config.get_value("game", "seed", -1))
+	var saved_seed := int(cfg.get_value("game", "seed", -1))
 	if saved_seed < 0:
 		return false
-
-	generate_world(saved_seed)
-	credits = int(config.get_value("game", "credits", credits))
-	ore_stock = int(config.get_value("game", "ore_stock", 0))
-	oil_stock = int(config.get_value("game", "oil_stock", 0))
-	stone_stock = int(config.get_value("game", "stone_stock", 0))
-	relics = int(config.get_value("game", "relics", 0))
-	campaign_completed = bool(config.get_value("game", "campaign_completed", relics >= 8))
-	tool_level = clampi(int(config.get_value("game", "tool_level", 1)), 1, 3)
-	day_number = maxi(1, int(config.get_value("game", "day_number", 1)))
-	day_clock = float(config.get_value("game", "day_clock", 0.0))
-	contract_kind = String(config.get_value("game", "contract_kind", "ore"))
-	contract_goal = int(config.get_value("game", "contract_goal", 6))
-	contract_progress = int(config.get_value("game", "contract_progress", 0))
-	contract_reward = int(config.get_value("game", "contract_reward", 55))
-	blocks_dug = int(config.get_value("game", "blocks_dug", 0))
-	deepest_depth = float(config.get_value("game", "deepest_depth", 0.0))
-	player_pos = config.get_value("player", "position", player_pos)
-	var removed: PackedInt32Array = config.get_value("world", "removed", PackedInt32Array())
-	for tile_id in removed:
-		if tile_id >= 0 and tile_id < terrain.size():
-			terrain[tile_id]["removed"] = true
-	var found: PackedInt32Array = config.get_value("world", "found_anomalies", PackedInt32Array())
-	for anomaly_index in found:
-		if anomaly_index >= 0 and anomaly_index < anomalies.size():
-			anomalies[anomaly_index]["discovered"] = true
-	selected_message = "Экспедиция загружена · seed %d." % seed_value
+	new_world(saved_seed)
+	var removed: PackedInt32Array = cfg.get_value("world", "removed_points", PackedInt32Array())
+	for id in removed:
+		if id >= 0 and id < point_alive.size() and point_alive[id] != 0:
+			erase_point_geometry(id)
+	var found: PackedInt32Array = cfg.get_value("world", "found_anomalies", PackedInt32Array())
+	for id in found:
+		if id >= 0 and id < anomalies.size():
+			anomalies[id]["discovered"] = true
+	credits = int(cfg.get_value("game", "credits", credits))
+	ore = int(cfg.get_value("game", "ore", 0))
+	oil = int(cfg.get_value("game", "oil", 0))
+	stone = int(cfg.get_value("game", "stone", 0))
+	relics = int(cfg.get_value("game", "relics", 0))
+	completed = bool(cfg.get_value("game", "completed", relics >= 8))
+	drill_level = clampi(int(cfg.get_value("game", "drill_level", 1)), 1, 3)
+	day = maxi(1, int(cfg.get_value("game", "day", 1)))
+	day_clock = float(cfg.get_value("game", "day_clock", 0.0))
+	contract_type = String(cfg.get_value("game", "contract_type", "ore"))
+	contract_goal = int(cfg.get_value("game", "contract_goal", 6))
+	contract_progress = int(cfg.get_value("game", "contract_progress", 0))
+	contract_reward = int(cfg.get_value("game", "contract_reward", 55))
+	dug_faces = int(cfg.get_value("game", "dug_faces", removed.size() * 4))
+	deepest = float(cfg.get_value("game", "deepest", 0.0))
+	player = cfg.get_value("player", "position", player)
+	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
+	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
+	notice = "Экспедиция загружена · удалено вершин: %d." % removed.size()
 	return true

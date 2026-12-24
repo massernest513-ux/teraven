@@ -1,43 +1,37 @@
-# TERAVEN 2.0
+# TERAVEN 2.1
 
-TERAVEN is now a **2D side-view excavation game**. The player stands on rolling hills and digs downward through a connected underground mesh. The earth is made from irregular triangular rock polygons, not square blocks and not a top-down map.
+TERAVEN is a 2D side-view excavation game. The surface is a smooth rolling hillside; below it is a brown earth cross-section generated from a cloud of random points.
 
-## The world
+## How the terrain works
 
-- A smooth, gently rolling surface line with grass, trees, and small settlements.
-- A deep underground cross-section built from thousands of shared-vertex triangles.
-- Vertices are slightly displaced and triangle diagonals vary, so every rock face is imperfect rather than a perfect grid.
-- Shallow soil, harder stone, and deep rock use different color layers and drill requirements.
-- Every triangle can be removed individually. Mining opens actual gaps in the mesh, allowing the player to fall and explore lower layers.
-- Ore and oil seams are embedded in individual terrain polygons. Eight anomalies glow from deep underground.
-
-## Gameplay
-
-- Walk left and right, jump across gaps, select triangles, and dig them out one by one.
-- Mine ore and oil, bring resources back to surface settlements, and sell them.
-- Upgrade the drill to break harder underground layers.
-- Talk to villagers, fulfil delivery contracts, and discover eight anomalies to complete the expedition.
-- The camera follows the player as they descend underground.
-- Autosave stores the seed, inventory, player position, discovered anomalies, and the exact list of excavated triangles.
+- The generator creates an irregular cloud of points inside the underground volume.
+- Delaunay triangulation connects those points into triangles. The faces do not follow a square grid.
+- Every face is brown, with a small random tint difference and tiny mineral specks.
+- Each point stores links to all triangles and neighboring points connected to it.
+- Mining removes the nearest point to the player and all faces attached to that point. The point's links are cleared, creating a real open hole in the earth.
+- Ore and oil are embedded in individual faces; anomalies are revealed when their face is opened.
+- Save files store the exact removed points so holes remain after loading.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| A / D or arrows | Walk left and right |
+| A / D or arrows | Walk |
 | Space | Jump |
-| Left mouse | Select / dig a nearby triangle |
-| E | Dig the selected triangle |
+| Left mouse | Remove a nearby point and its connected triangles |
+| E | Dig the nearest point to the player |
 | Right mouse | Walk along the surface |
-| F | Scan a nearby anomaly |
+| F | Scan an exposed anomaly |
 | T | Trade at a surface settlement |
-| U | Upgrade the drill at a settlement |
+| U | Upgrade the drill |
 | C | Talk to a villager |
 | F1 | Generate a new valley |
 | F5 | Save |
 | Esc | Pause |
-| F11 | Full-screen |
+| F11 or Alt+Enter | Toggle fullscreen / window |
 
-## Build validation
+The game starts in fullscreen. Switch to windowed mode with F11 or Alt+Enter. In windowed mode, resizing the window scales the game canvas while preserving its 16:9 aspect ratio.
 
-The Windows workflow imports the project, rejects GDScript errors, verifies the custom icon and side-view artwork, validates the irregular triangle mesh, mines actual terrain polygons, checks ore/oil rewards, completes the anomaly campaign, verifies that removed triangles survive saving/loading, launches the main scene, and then exports the Windows executable.
+## Validation
+
+The Windows workflow checks Delaunay point generation, irregular triangle sizes, brown fills, decorative face specks, vertex-to-face adjacency, deletion of all faces around a mined point, ore/oil yields, exposed anomalies, save/load persistence of excavated holes, main-scene startup, and Windows export.
