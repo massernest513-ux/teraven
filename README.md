@@ -1,4 +1,4 @@
-# TERAVEN beta 1.3.1
+# TERAVEN beta 1.3.2
 
 
 ## Project note
@@ -50,12 +50,12 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 
 ## Validation
 
-The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, grass patches and chunk-mesh coverage, verifies persistent tree roots, the non-circular exploratory fog veil and permanent fog discovery across save/load, and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
+The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, RGBA alpha output and preserved sprite pixels, grass patches and chunk-mesh coverage, verifies persistent tree roots, the non-circular exploratory fog veil and permanent fog discovery across save/load, and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
 
 
 ## Versioning
 
-Current version: **beta 1.3.1**
+Current version: **beta 1.3.2**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -63,6 +63,13 @@ Current version: **beta 1.3.1**
 
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
+
+## beta 1.3.2
+
+- Fixed sprite atlas transparency at the image-format level: the RGB source is converted to RGBA before removing the blue/black matte, so removed background pixels are truly transparent instead of becoming opaque black rectangles.
+- Added edge-color bleeding under transparent pixels to prevent dark or blue fringes from texture filtering while preserving dark sprite outlines.
+- Removed filled HUD bars and opaque button fills. White interface labels now use a dark blue-grey text outline; compact controls and menu frames are outlined and transparent, keeping the world visible behind them.
+- Updated version metadata and Windows release to beta 1.3.2.
 
 ## beta 1.3.1
 
