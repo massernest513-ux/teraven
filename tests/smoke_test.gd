@@ -30,10 +30,10 @@ func _run() -> void:
 	if not _check(game.screen == "title", "title screen did not show"):
 		quit(1)
 		return
-	if not _check(game.points.size() > 800, "random point cloud too small"):
+	if not _check(game.points.size() > 33000, "expanded random point cloud too small"):
 		quit(1)
 		return
-	if not _check(game.faces.size() > 1200, "Delaunay faces missing"):
+	if not _check(game.faces.size() > 60000, "dense Delaunay faces missing"):
 		quit(1)
 		return
 	if not _check(game.point_alive.size() == game.points.size(), "point state length mismatch"):
@@ -42,7 +42,7 @@ func _run() -> void:
 	if not _check(game.point_faces.size() == game.points.size(), "point-face adjacency missing"):
 		quit(1)
 		return
-	if not _check(game.surface.size() > 50, "surface contour missing"):
+	if not _check(game.surface.size() > 1000, "high-resolution surface contour missing"):
 		quit(1)
 		return
 
@@ -51,11 +51,15 @@ func _run() -> void:
 	var brown_count := 0
 	var speck_count := 0
 	var irregular := false
+	var total_face_area := 0.0
+	var textured_faces := 0
 	for face in game.faces:
 		var ids: PackedInt32Array = face["vertices"]
 		if not _check(ids.size() == 3, "non-triangle face in mesh"):
 			quit(1)
 			return
+		if face["specks"].size() >= 4 and face["grain_lines"].size() >= 1 and face["vertex_colors"].size() == 3:
+			textured_faces += 1
 		if face["specks"].size() > 0:
 			speck_count += 1
 		var col: Color = face["color"]
@@ -67,6 +71,7 @@ func _run() -> void:
 		var ab := a.distance_to(b)
 		var bc := b.distance_to(c)
 		var ca := c.distance_to(a)
+		total_face_area += absf(game.cross(b - a, c - a)) * 0.5
 		if absf(ab - bc) > 5.0 or absf(bc - ca) > 5.0:
 			irregular = true
 	for h in game.surface_heights:
@@ -84,7 +89,28 @@ func _run() -> void:
 	if not _check(float(speck_count) / float(game.faces.size()) > 0.9, "decorative specks are missing"):
 		quit(1)
 		return
-	if not _check(game.towns.size() == 3 and game.anomalies.size() == 8, "towns or anomalies missing"):
+	if not _check(float(textured_faces) / float(game.faces.size()) > 0.95, "procedural face materials are missing"):
+		quit(1)
+		return
+	var mean_area := total_face_area / float(game.faces.size())
+	if not _check(mean_area < 700.0, "triangles are not about eight times smaller by area"):
+		quit(1)
+		return
+	if not _check(game.WORLD_W > 8000.0 and game.WORLD_BOTTOM > 3500.0, "world dimensions were not expanded"):
+		quit(1)
+		return
+	if not _check(game.towns.size() == 3 and game.anomalies.size() == 8 and game.trees.size() > 100, "towns, trees or anomalies missing"):
+		quit(1)
+		return
+	var has_slope := false
+	for town in game.towns:
+		if absf(game.surface_angle(float(town["pos"].x) + 60.0)) > 0.012:
+			has_slope = true
+			break
+	if not _check(has_slope, "slope-following house rotation data is missing"):
+		quit(1)
+		return
+	if not _check(FileAccess.file_exists("res://assets/teraven_icon.ico"), "Windows executable icon is missing"):
 		quit(1)
 		return
 

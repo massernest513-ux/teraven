@@ -1,14 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293b58"/><stop offset="1" stop-color="#e6a06b"/></linearGradient><linearGradient id="crystal" x2="0" y2="1"><stop stop-color="#e6fff6"/><stop offset=".45" stop-color="#63e3d4"/><stop offset="1" stop-color="#087e98"/></linearGradient></defs>
-<rect width="512" height="512" rx="96" fill="url(#sky)"/><circle cx="390" cy="108" r="63" fill="#ffd28c"/>
-<path d="M0 245L92 116 160 204 250 92 338 206 426 114 512 226V512H0Z" fill="#41516b"/>
-<path d="M0 282L105 224 196 260 296 212 395 261 512 220V512H0Z" fill="#5a765f"/>
-<path d="M0 290Q120 235 220 278T512 260V512H0Z" fill="#9c9b65" stroke="#355246" stroke-width="8"/>
-<g stroke="#59402f" stroke-width="7">
-<path d="M0 290L95 282 44 390Z" fill="#9c704d"/><path d="M95 282L166 308 44 390Z" fill="#a77a52"/><path d="M95 282L166 308 145 416Z" fill="#8d6548"/><path d="M166 308L255 278 145 416Z" fill="#b18359"/><path d="M255 278L332 306 290 430Z" fill="#956746"/><path d="M255 278L290 430 145 416Z" fill="#ad8058"/><path d="M332 306L425 276 410 420Z" fill="#9b714d"/><path d="M332 306L410 420 290 430Z" fill="#8d6548"/><path d="M425 276L512 260V420L410 420Z" fill="#a77a52"/>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#293b53"/><stop offset=".52" stop-color="#bc897a"/><stop offset="1" stop-color="#edbd88"/></linearGradient>
+ <linearGradient id="soil" x2="0" y2="1"><stop stop-color="#c08d5e"/><stop offset="1" stop-color="#503a2d"/></linearGradient>
+ <linearGradient id="crystal" x2="0" y2="1"><stop stop-color="#eaffef"/><stop offset=".48" stop-color="#73e5d1"/><stop offset="1" stop-color="#147c8e"/></linearGradient>
+ <radialGradient id="sun"><stop stop-color="#fff3cf"/><stop offset="1" stop-color="#ffd59b"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="88" fill="url(#sky)"/>
+<circle cx="390" cy="112" r="64" fill="url(#sun)"/>
+<path d="M0 254L83 126 151 211 242 86 322 214 411 118 512 235V512H0Z" fill="#43556a"/>
+<path d="M0 300L99 230 190 270 285 220 374 268 460 222 512 250V512H0Z" fill="#526f5c"/>
+<path d="M0 307Q111 250 211 286T414 272T512 280V512H0Z" fill="#819064"/>
+<path d="M0 310Q112 257 211 291T414 277T512 286V512H0Z" fill="url(#soil)" stroke="#384238" stroke-width="8"/>
+<g stroke="#59402f" stroke-width="6">
+ <path d="M0 310L99 286 45 400Z" fill="#a77750"/><path d="M99 286L176 312 45 400Z" fill="#986e4c"/>
+ <path d="M99 286L176 312 152 435Z" fill="#b4865b"/><path d="M176 312L263 286 152 435Z" fill="#8b6348"/>
+ <path d="M263 286L342 310 289 450Z" fill="#a87d54"/><path d="M263 286L289 450 152 435Z" fill="#976c4c"/>
+ <path d="M342 310L421 280 407 438Z" fill="#ad8056"/><path d="M342 310L407 438 289 450Z" fill="#916746"/>
+ <path d="M421 280L512 286V430L407 438Z" fill="#a47750"/>
+ <path d="M0 400L45 400 152 435 118 512H0Z" fill="#684b3a"/>
+ <path d="M152 435L289 450 266 512H118Z" fill="#a87a51"/>
+ <path d="M289 450L407 438 512 430V512H266Z" fill="#594238"/>
 </g>
-<path d="M252 295L300 362 281 442 252 472 223 442 204 362Z" fill="url(#crystal)" stroke="#d4fff4" stroke-width="7"/><path d="M252 295V472L223 442 204 362Z" fill="#effff8" opacity=".5"/>
-<g fill="#e1bd91"><circle cx="106" cy="342" r="5"/><circle cx="184" cy="360" r="4"/><circle cx="360" cy="355" r="5"/><circle cx="430" cy="385" r="4"/></g>
-<rect x="4" y="4" width="504" height="504" rx="92" fill="none" stroke="#f4d49b" stroke-opacity=".5" stroke-width="8"/>
+<g fill="#e1c096" opacity=".8">
+ <circle cx="74" cy="356" r="3"/><circle cx="127" cy="375" r="2"/><circle cx="204" cy="353" r="2.4"/>
+ <circle cx="324" cy="365" r="2.2"/><circle cx="384" cy="398" r="2.8"/><circle cx="452" cy="356" r="2"/>
+</g>
+<path d="M256 332L302 395 286 462 256 488 226 462 210 395Z" fill="url(#crystal)" stroke="#d7fff1" stroke-width="7"/>
+<path d="M256 332V488L226 462 210 395Z" fill="#f3fff0" opacity=".46"/>
+<g fill="#d5dd9d"><path d="M96 296l-35 62h70zM96 320l-46 70h92zM464 273l-32 58h64z"/></g>
+<rect x="4" y="4" width="504" height="504" rx="84" fill="none" stroke="#f4d49b" stroke-opacity=".6" stroke-width="8"/>
 </svg>

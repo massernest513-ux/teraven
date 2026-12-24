@@ -1,16 +1,21 @@
-# TERAVEN 2.1
+# TERAVEN 2.2
 
-TERAVEN is a 2D side-view excavation game. The surface is a smooth rolling hillside; below it is a brown earth cross-section generated from a cloud of random points.
+TERAVEN is a procedural 2D side-view exploration and excavation game. The world is wider and deeper, and its underground geology is a dense Delaunay triangulation of randomly placed points.
 
-## How the terrain works
+## Visuals and geology
 
-- The generator creates an irregular cloud of points inside the underground volume.
-- Delaunay triangulation connects those points into triangles. The faces do not follow a square grid.
-- Every face is brown, with a small random tint difference and tiny mineral specks.
-- Each point stores links to all triangles and neighboring points connected to it.
-- Mining removes the nearest point to the player and all faces attached to that point. The point's links are cleared, creating a real open hole in the earth.
-- Ore and oil are embedded in individual faces; anomalies are revealed when their face is opened.
-- Save files store the exact removed points so holes remain after loading.
+- The ground is generated from a dense random point cloud rather than a grid. Face area is about one eighth of the previous release.
+- Every triangular face has a subtle three-point color gradient, independent brown mineral tint, fine grain streaks, and tiny scattered flecks.
+- Grass blades, layered foliage, clouds, distant ridges and wooden buildings are also drawn from shapes, gradients, lines and points. No downloaded image textures are used.
+- Houses rotate to match the local terrain slope. A foreground soil lip is drawn after the buildings, so curved hillsides can cover their foundations.
+- Settlement name labels have been removed.
+- The Windows executable uses its own TERAVEN .ico, not the Godot editor icon.
+
+## Gameplay
+
+- Remove the nearest point to the character to erase every connected triangle and create a real hole in the terrain.
+- Explore ore, oil and anomalies, trade with settlements, talk to residents and upgrade the drill.
+- Saving preserves the removed vertices and uncovered anomalies.
 
 ## Controls
 
@@ -18,20 +23,19 @@ TERAVEN is a 2D side-view excavation game. The surface is a smooth rolling hills
 |---|---|
 | A / D or arrows | Walk |
 | Space | Jump |
-| Left mouse | Remove a nearby point and its connected triangles |
-| E | Dig the nearest point to the player |
+| Left mouse or E | Remove the nearest point and its connected triangles |
 | Right mouse | Walk along the surface |
 | F | Scan an exposed anomaly |
-| T | Trade at a surface settlement |
+| T | Trade at a settlement |
 | U | Upgrade the drill |
-| C | Talk to a villager |
+| C | Talk to a resident |
 | F1 | Generate a new valley |
 | F5 | Save |
 | Esc | Pause |
 | F11 or Alt+Enter | Toggle fullscreen / window |
 
-The game starts in fullscreen. Switch to windowed mode with F11 or Alt+Enter. In windowed mode, resizing the window scales the game canvas while preserving its 16:9 aspect ratio.
+The game starts fullscreen. In windowed mode the canvas scales with the window while preserving its 16:9 aspect ratio.
 
 ## Validation
 
-The Windows workflow checks Delaunay point generation, irregular triangle sizes, brown fills, decorative face specks, vertex-to-face adjacency, deletion of all faces around a mined point, ore/oil yields, exposed anomalies, save/load persistence of excavated holes, main-scene startup, and Windows export.
+The Windows workflow imports the project, validates the dense random point cloud and small average face area, checks brown gradient face materials and decorative grain, verifies slope-aware settlements, tests mining and neighbor-link removal, checks resources/anomalies and save persistence, launches the game, and exports the Windows executable.

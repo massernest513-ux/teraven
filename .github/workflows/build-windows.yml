@@ -30,18 +30,18 @@ jobs:
             cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
           fi
 
-      - name: Import side-view project and reject script errors
+      - name: Import dense procedural world and reject script errors
         shell: bash
         run: |
           set -euo pipefail
           godot --headless --editor --path . --quit 2>&1 | tee /tmp/teraven-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/teraven-import.log; then exit 1; fi
 
-      - name: Run point-cloud triangulation and vertex-mining tests
+      - name: Run dense geology, procedural texture and vertex-mining tests
         shell: bash
         run: |
           set -euo pipefail
-          timeout 45s godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee /tmp/teraven-tests.log
+          timeout 120s godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee /tmp/teraven-tests.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|TERAVEN SMOKE TEST FAILED' /tmp/teraven-tests.log; then exit 1; fi
 
       - name: Launch game scene for smoke test
