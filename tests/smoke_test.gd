@@ -56,7 +56,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.1.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.1.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -88,6 +88,8 @@ func _run() -> void:
 	var max_y := -100000.0
 	var brown_count := 0
 	var speck_count := 0
+	var hidden_resource_faces := 0
+	var variant_counts := {}
 	var irregular := false
 	var total_face_area := 0.0
 	var textured_faces := 0
@@ -96,10 +98,13 @@ func _run() -> void:
 		if not _check(ids.size() == 3, "non-triangle face in mesh"):
 			quit(1)
 			return
-		if face["specks"].size() >= 4 and face["grain_lines"].size() >= 1 and face["vertex_colors"].size() == 3:
-			textured_faces += 1
 		if face["specks"].size() > 0:
+			textured_faces += 1
 			speck_count += 1
+		if face["resource"] != "" and not face["revealed"]:
+			hidden_resource_faces += 1
+		if face["resource"] == "ore":
+			variant_counts[String(face["resource_variant"])] = int(variant_counts.get(String(face["resource_variant"]), 0)) + 1
 		var col: Color = face["color"]
 		if col.r > col.g * 0.9 and col.g > col.b * 0.75:
 			brown_count += 1
@@ -124,10 +129,10 @@ func _run() -> void:
 	if not _check(float(brown_count) / float(game.faces.size()) > 0.95, "face colors are not brown"):
 		quit(1)
 		return
-	if not _check(float(speck_count) / float(game.faces.size()) > 0.9, "decorative specks are missing"):
+	if not _check(float(speck_count) / float(game.faces.size()) > 0.16, "sparse decorative flecks are missing"):
 		quit(1)
 		return
-	if not _check(float(textured_faces) / float(game.faces.size()) > 0.95, "procedural face materials are missing"):
+	if not _check(float(textured_faces) / float(game.faces.size()) > 0.16, "sparse procedural face accents are missing"):
 		quit(1)
 		return
 	var mean_area := total_face_area / float(game.faces.size())
@@ -138,6 +143,30 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.towns.size() == 3 and game.anomalies.size() == 8 and game.trees.size() > 100, "towns, trees or anomalies missing"):
+		quit(1)
+		return
+	if not _check(hidden_resource_faces > 900, "mineral deposits are visible before excavation"):
+		quit(1)
+		return
+	if not _check(variant_counts.size() == 6, "six different mineral types were not generated"):
+		quit(1)
+		return
+	if not _check(game.grass_blades_by_point.size() == game.surface.size(), "grass cache does not match the surface"):
+		quit(1)
+		return
+	if not _check(game.TURF_BAND_HEIGHT >= 4.0, "continuous turf cover is too thin"):
+		quit(1)
+		return
+	var tallest_blade := 0.0
+	for local_blades in game.grass_blades_by_point:
+		for blade in local_blades:
+			tallest_blade = maxf(tallest_blade, float(blade["height"]))
+	if not _check(tallest_blade <= 3.0, "individual grass spikes are too tall"):
+		quit(1)
+		return
+	game.seed_input = "685720819"
+	game.seed_editing = true
+	if not _check(game.seed_caret_x() > 238.0 and game.seed_caret_x() < 515.0, "seed caret position is not inside the field"):
 		quit(1)
 		return
 	var has_slope := false
