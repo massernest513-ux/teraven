@@ -62,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.3.1", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.3.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -122,6 +122,17 @@ func _run() -> void:
 		return
 	var atlas_image: Image = game.environment_atlas.get_image()
 	if not _check(atlas_image.get_width() == 588 and atlas_image.get_height() == 474, "cloud atlas dimensions changed unexpectedly"):
+		quit(1)
+		return
+	if not _check(atlas_image.get_format() == Image.FORMAT_RGBA8, "cloud atlas was not converted to an alpha-capable RGBA format"):
+		quit(1)
+		return
+	var transparent_matte: Color = atlas_image.get_pixel(580, 470)
+	if not _check(transparent_matte.a < 0.05, "blue atlas background is still opaque after chroma keying"):
+		quit(1)
+		return
+	var opaque_crown: Color = atlas_image.get_pixel(100, 70)
+	if not _check(opaque_crown.a > 0.95, "opaque tree artwork was damaged while removing the atlas background"):
 		quit(1)
 		return
 	if not _check(game.atlas_keyed_pixel_count > 10000, "blue atlas key color was not removed from the sprite sheet"):
