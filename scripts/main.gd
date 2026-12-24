@@ -1130,26 +1130,26 @@ func draw_towns() -> void:
 			draw_line(Vector2(-22.0, -1.0), Vector2(22.0, -1.0), Color("#5e493a"), 2.1)
 			draw_set_transform(-camera, 0.0, Vector2.ONE)
 
-	# Residents stand along the same contour rather than on a flat town-wide baseline.
-	for person in town["people"]:
-		var x := clampf(base.x + float(person["offset"].x), 12.0, WORLD_W - 12.0)
-		var p := Vector2(x, surface_y(x))
-		var bob := sin(anim * 2.2 + float(person["phase"])) * 1.0
-		var tone := float(person["coat"])
-		var coat := Color("#526a68").lerp(Color("#987353"), tone)
-		var slope := surface_angle(x)
-		var foot := p + Vector2(0.0, -1.0)
-		draw_set_transform(foot - camera, slope, Vector2.ONE)
-		draw_circle(Vector2(0.0, -2.0 + bob), 5.5, alpha(Color("#1d2626"), 0.35))
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(-4.2, -15.0 + bob), Vector2(4.2, -15.0 + bob),
-			Vector2(5.0, -3.0 + bob), Vector2(-5.0, -3.0 + bob)
-		]), coat)
-		draw_circle(Vector2(0.0, -20.0 + bob), 4.0, Color("#e0c29f"))
-		draw_arc(Vector2(0.0, -21.0 + bob), 4.0, PI, TAU, 12, Color("#59483b"), 1.4)
-		draw_line(Vector2(-2.0, -7.0 + bob), Vector2(-4.0, -1.0), Color("#433c34"), 1.4)
-		draw_line(Vector2(2.0, -7.0 + bob), Vector2(4.0, -1.0), Color("#433c34"), 1.4)
-		draw_set_transform(-camera, 0.0, Vector2.ONE)
+		# Residents stand along the same contour rather than on a flat town-wide baseline.
+		for person in town["people"]:
+			var x := clampf(base.x + float(person["offset"].x), 12.0, WORLD_W - 12.0)
+			var p := Vector2(x, surface_y(x))
+			var bob := sin(anim * 2.2 + float(person["phase"])) * 1.0
+			var tone := float(person["coat"])
+			var coat := Color("#526a68").lerp(Color("#987353"), tone)
+			var slope := surface_angle(x)
+			var foot := p + Vector2(0.0, -1.0)
+			draw_set_transform(foot - camera, slope, Vector2.ONE)
+			draw_circle(Vector2(0.0, -2.0 + bob), 5.5, alpha(Color("#1d2626"), 0.35))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-4.2, -15.0 + bob), Vector2(4.2, -15.0 + bob),
+				Vector2(5.0, -3.0 + bob), Vector2(-5.0, -3.0 + bob)
+			]), coat)
+			draw_circle(Vector2(0.0, -20.0 + bob), 4.0, Color("#e0c29f"))
+			draw_arc(Vector2(0.0, -21.0 + bob), 4.0, PI, TAU, 12, Color("#59483b"), 1.4)
+			draw_line(Vector2(-2.0, -7.0 + bob), Vector2(-4.0, -1.0), Color("#433c34"), 1.4)
+			draw_line(Vector2(2.0, -7.0 + bob), Vector2(4.0, -1.0), Color("#433c34"), 1.4)
+			draw_set_transform(-camera, 0.0, Vector2.ONE)
 
 func draw_anomalies() -> void:
 	for anomaly in anomalies:
