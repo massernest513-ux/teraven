@@ -1247,8 +1247,8 @@ func draw_grass_blade(blade: Dictionary) -> void:
 	var dark := Color("#31533a").lerp(Color("#526e3e"), tone * 0.34)
 	var light := Color("#83a65a").lerp(Color("#bac27a"), tone * 0.26)
 	draw_colored_polygon(PackedVector2Array([base_left, mid_left, tip, mid_right, base_right]), dark)
-	draw_colored_polygon(PackedVector2Array([root, middle + Vector2(0.0, 0.0), tip]), light)
-	draw_line(root, tip, alpha(Color("#d4d18c"), 0.32), 0.45)
+	draw_line(root + Vector2(0.0, -0.2), middle + Vector2(0.0, -0.15), alpha(light, 0.68), 0.65)
+	draw_line(middle + Vector2(0.0, -0.15), tip, alpha(light, 0.44), 0.45)
 
 
 func draw_leaf_mass(center: Vector2, rx: float, ry: float, dark: Color, mid: Color, light: Color, seed: int) -> void:
@@ -1269,8 +1269,7 @@ func draw_leaf_mass(center: Vector2, rx: float, ry: float, dark: Color, mid: Col
 		var tip := leaf_center + axis * length
 		var leaf_color := mid if i % 3 != 0 else light
 		draw_colored_polygon(PackedVector2Array([
-			leaf_center - side, leaf_center + side, tip,
-			leaf_center + axis * (length * 0.28) + side * 0.18
+			leaf_center - side, leaf_center + side, tip
 		]), leaf_color)
 		draw_line(leaf_center, tip, alpha(Color("#d0d39a"), 0.36), 0.45)
 
