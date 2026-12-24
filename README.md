@@ -1,4 +1,4 @@
-# TERAVEN beta 1.1.1
+# TERAVEN beta 1.1.2
 
 TERAVEN is a procedural 2D side-view exploration and excavation game. The world is wider and deeper, and its underground geology is a dense Delaunay triangulation of randomly placed points.
 
@@ -50,3 +50,14 @@ Current version: **beta 1.1.1**
 - The third number counts how many times a small change has been fixed.
 
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
+
+
+## beta 1.1.2
+
+- Reduced redraw load in the title menu and capped the project at 60 FPS with VSync.
+- Removed per-triangle wireframe outlines and reduced decorative draw calls.
+- Added a solid turf ribbon; grass fibers are short accents on top of it.
+- Mineral deposits are hidden inside intact ground and reveal only near excavation edges.
+- Six mineral variants: copper, iron, silver, gold, cobalt and quartz. Their rarity and yield differ.
+- Added a visible blinking caret and I-beam mouse cursor to the seed field.
+- Changed the save path because terrain generation data changed.
