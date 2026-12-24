@@ -727,22 +727,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				queue_redraw()
 
 	if event is InputEventMouseButton and event.pressed:
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+		var screen_position: Vector2 = mouse_event.position
 		if menu_mode != "game":
-			if event.button_index == MOUSE_BUTTON_LEFT:
-				_handle_menu_click(event.position)
+			if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+				_handle_menu_click(screen_position)
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if Rect2(1072.0, 12.0, 168.0, 58.0).has_point(event.position):
+		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			if Rect2(1072.0, 12.0, 168.0, 58.0).has_point(screen_position):
 				generate_world()
 				start_contract()
 				save_game()
 				return
-			if Rect2(900.0, 12.0, 150.0, 58.0).has_point(event.position):
+			if Rect2(900.0, 12.0, 150.0, 58.0).has_point(screen_position):
 				save_game()
 				return
-			_handle_world_click(event.position)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			var world_point := event.position + camera_offset
+			_handle_world_click(screen_position)
+		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
+			var world_point: Vector2 = screen_position + camera_offset
 			move_target_x = clampf(world_point.x, 30.0, WORLD_W - 30.0)
 			selected_message = "Путь проложен. Двигайся вдоль поверхности или прыгай через уступы."
 
@@ -908,13 +910,13 @@ func _draw_anomalies() -> void:
 		if anomaly["discovered"]:
 			continue
 		var p: Vector2 = anomaly["pos"]
-		var phase := animation_time * 1.8 + float(anomaly["phase"])
+		var phase: float = animation_time * 1.8 + float(anomaly["phase"])
 		var col: Color = ANOMALY_COLORS[int(anomaly["kind"])]
 		var radius := 20.0 + sin(phase) * 3.0
 		draw_circle(p, radius + 10.0, _alpha(col, 0.07))
 		draw_arc(p, radius, 0.0, TAU, 40, _alpha(col, 0.8), 2.0)
 		for k in range(4):
-			var angle := phase + float(k) * TAU / 4.0
+			var angle: float = phase + float(k) * TAU / 4.0
 			draw_circle(p + Vector2(cos(angle), sin(angle)) * 30.0, 2.6, col)
 
 
