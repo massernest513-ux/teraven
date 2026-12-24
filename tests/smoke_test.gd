@@ -96,7 +96,7 @@ func _run() -> void:
 	if not _check(atlas_image.get_width() == 588 and atlas_image.get_height() == 474, "cloud atlas dimensions changed unexpectedly"):
 		quit(1)
 		return
-	if not _check(atlas_image.get_pixel(587, 473).a < 0.05, "blue atlas key color was not made transparent"):
+	if not _check(game.atlas_keyed_pixel_count > 10000, "blue atlas key color was not removed from the sprite sheet"):
 		quit(1)
 		return
 	if not _check(game.grass_patches.size() > 100, "layered grass sprite cache is too sparse"):
