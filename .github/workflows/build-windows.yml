@@ -69,16 +69,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.2.3 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.2.3')
+      - name: Publish TERAVEN beta 1.3.1 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.3.1')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.2.3
-          name: TERAVEN beta 1.2.3
+          tag_name: beta-1.3.1
+          name: TERAVEN beta 1.3.1
           body: |
-            **TERAVEN beta 1.2.3**
+            **TERAVEN beta 1.3.1**
 
-            Fix pass for atlas black/blue transparency, persistent tree roots and a slower, smoothly cross-faded day/night cycle. Version format:
+            Adds a persistent, non-circular exploratory fog veil over underground earth. Irregular polygon sheets and drifting ribbons clear permanently as the explorer approaches and discovery is saved incrementally. Also fixes atlas matte removal and the compact light interface. Version format:
             - First number: global changes.
             - Second number: small changes.
             - Third number: fixes to small changes.
