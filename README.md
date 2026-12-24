@@ -12,10 +12,12 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 
 - The ground is generated from a dense random point cloud rather than a grid. Faces remain triangulated after excavation.
 - Every triangular face has a subtle three-point color gradient, independent brown mineral tint, fine grain streaks, and tiny scattered flecks.
-- Grass blades are individually tapered shapes; tree crowns use irregular leafy silhouettes and leaf highlights; clouds use layered, broken silhouettes. All are drawn procedurally without downloaded image textures.
+- The `cloud.png` sprite atlas supplies layered tree crowns, two trunk variants, exposed root sprites, front/back grass patches and clouds. The electric-blue atlas background is chroma-keyed to transparency once at startup; sprite layers receive small scale and position variations.
 - Mined regions retain their triangles in the mesh, recolored slate-grey and made passable. A dark underground backing with sediment seams prevents caves from opening onto the sky.
 - Tree trunks and foliage are only drawn while solid soil remains directly beneath the trunk root. The title scene is a still illustration rather than a moving game simulation.
 - A soft, layered lantern falloff lights nearby cave surfaces around the explorer.
+- Ground triangles are pre-batched into persistent 128-pixel render chunks. Mining rebuilds only chunks containing changed faces; revealed resource markers are kept in a compact list instead of scanning all visible collision buckets every frame.
+- The sky gradient and atlas alpha are prepared once at startup. Surface support checks use local point-face adjacency rather than repeated full triangle tests.
 - Houses rotate to match the local terrain slope. A foreground soil lip is drawn after the buildings, so curved hillsides can cover their foundations.
 - Settlement name labels have been removed.
 - The Windows executable uses its own TERAVEN .ico, not the Godot editor icon.
@@ -47,7 +49,7 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 
 ## Validation
 
-The Windows workflow imports the project, validates the dense random point cloud and face materials, checks the static title scene and grass geometry, tests that excavation retains mesh vertices and links while making mined faces passable, exercises cave rendering and rejects invalid decorative polygons, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
+The Windows workflow imports the project, validates the dense random point cloud and face materials, checks atlas chroma removal, grass patches and chunk-mesh coverage, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
 
 
 ## Versioning
