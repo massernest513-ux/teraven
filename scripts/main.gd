@@ -2,21 +2,21 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const WORLD_W := 2496.0
-const WORLD_BOTTOM := 2450.0
-const SURFACE_STEP := 32.0
-const RANDOM_POINTS := 760
-const MIN_SPACING := 48.0
-const POISSON_CELL := 64.0
-const BUCKET_SIZE := 120.0
-const BUCKET_COLS := 21
-const BUCKET_ROWS := 21
+const WORLD_W := 8192.0
+const WORLD_BOTTOM := 3600.0
+const SURFACE_STEP := 8.0
+const RANDOM_POINTS := 32000
+const MIN_SPACING := 16.5
+const POISSON_CELL := 24.0
+const BUCKET_SIZE := 128.0
+const BUCKET_COLS := 64
+const BUCKET_ROWS := 29
 const PLAYER_W := 9.0
 const PLAYER_H := 17.0
 const SPEED := 190.0
 const GRAVITY := 1120.0
 const JUMP := 390.0
-const SAVE_PATH := "user://teraven_pointmesh_save.cfg"
+const SAVE_PATH := "user://teraven_v22_save.cfg"
 const NO_TARGET := -10000.0
 const SOIL := Color("#9c704d")
 const SOIL_DARK := Color("#6f503a")
@@ -35,6 +35,7 @@ var buckets: Array = []
 var surface := PackedVector2Array()
 var surface_heights: Array = []
 var trees: Array = []
+var grass_blades: Array = []
 var towns: Array = []
 var anomalies: Array = []
 
@@ -186,6 +187,7 @@ func new_world(forced_seed: int = -1) -> void:
 	surface = PackedVector2Array()
 	surface_heights.clear()
 	trees.clear()
+	grass_blades.clear()
 	towns.clear()
 	anomalies.clear()
 	credits = 45
@@ -218,21 +220,39 @@ func new_world(forced_seed: int = -1) -> void:
 
 func make_surface() -> void:
 	var noise_knots: Array = []
-	for i in range(15):
+	for i in range(34):
 		noise_knots.append(rng.randf_range(-1.0, 1.0))
 	var x := 0.0
 	while x <= WORLD_W + 0.01:
-		var kp := x / (WORLD_W / 14.0)
-		var ki := clampi(int(floor(kp)), 0, 13)
-		var blend := kp - float(ki)
+		var knot_pos := x / (WORLD_W / 33.0)
+		var knot_index := clampi(int(floor(knot_pos)), 0, 32)
+		var blend := knot_pos - float(knot_index)
 		var eased := blend * blend * (3.0 - 2.0 * blend)
-		var noise := lerpf(float(noise_knots[ki]), float(noise_knots[ki + 1]), eased)
-		var hills := sin(x * 0.0041 + 0.5) * 25.0 + sin(x * 0.0085 + 2.0) * 9.0
-		var fine := sin(x * 0.018 + 0.7) * 2.2
-		var y := 210.0 + hills + fine + noise * 5.5
-		surface.append(Vector2(x, y))
+		var noise := lerpf(float(noise_knots[knot_index]), float(noise_knots[knot_index + 1]), eased)
+		var broad_hills := sin(x * 0.0041 + 0.5) * 28.0 + sin(x * 0.0085 + 2.0) * 11.0
+		var fine := sin(x * 0.018 + 0.7) * 2.8 + sin(x * 0.035 + 1.2) * 0.9
+		var y := 210.0 + broad_hills + fine + noise * 7.0
+		var point := Vector2(x, y)
+		surface.append(point)
 		surface_heights.append(y)
+
+		var point_id := surface.size() - 1
+		if rng.randf() < 0.82:
+			for blade_index in range(rng.randi_range(2, 5)):
+				grass_blades.append({
+					"point_id": point_id,
+					"pos": point + Vector2(rng.randf_range(-3.5, 3.5), rng.randf_range(-1.0, 1.0)),
+					"height": rng.randf_range(2.5, 7.0),
+					"lean": rng.randf_range(-2.2, 2.2),
+					"tone": rng.randf_range(0.0, 1.0)
+				})
 		x += SURFACE_STEP
+
+func surface_angle(world_x: float) -> float:
+	var delta := 18.0
+	var left_y := surface_y(maxf(0.0, world_x - delta))
+	var right_y := surface_y(minf(WORLD_W, world_x + delta))
+	return atan((right_y - left_y) / maxf(1.0, 2.0 * delta))
 
 
 func surface_y(world_x: float) -> float:
@@ -245,33 +265,35 @@ func surface_y(world_x: float) -> float:
 
 
 func make_mesh() -> void:
-	# Boundary points close the soil volume; inner points are random, not a grid.
+	# A dense random point cloud is triangulated as one connected underground body.
 	for p in surface:
 		points.append(p)
-	var y := surface_y(0.0) + 60.0
-	while y < WORLD_BOTTOM - 20.0:
-		points.append(Vector2(0.0, y))
-		y += 70.0
-	y = surface_y(WORLD_W) + 60.0
-	while y < WORLD_BOTTOM - 20.0:
-		points.append(Vector2(WORLD_W, y))
-		y += 70.0
-	var bx := 52.0
-	while bx < WORLD_W - 25.0:
-		points.append(Vector2(bx + rng.randf_range(-5.0, 5.0), WORLD_BOTTOM + rng.randf_range(-3.0, 3.0)))
-		bx += 56.0
 
-	# Poisson-like random points prevent clumps without forming rows or columns.
+	var y := surface_y(0.0) + 52.0
+	while y < WORLD_BOTTOM - 20.0:
+		points.append(Vector2(rng.randf_range(-1.5, 1.5), y))
+		y += 58.0
+	y = surface_y(WORLD_W) + 52.0
+	while y < WORLD_BOTTOM - 20.0:
+		points.append(Vector2(WORLD_W + rng.randf_range(-1.5, 1.5), y))
+		y += 58.0
+
+	var bottom_x := 34.0
+	while bottom_x < WORLD_W - 20.0:
+		points.append(Vector2(bottom_x + rng.randf_range(-4.0, 4.0), WORLD_BOTTOM + rng.randf_range(-2.0, 2.0)))
+		bottom_x += 36.0
+
+	# The Poisson distribution prevents clumps but has no rows, columns or repeating cells.
 	var spatial: Dictionary = {}
 	var accepted := 0
 	var attempts := 0
-	while accepted < RANDOM_POINTS and attempts < RANDOM_POINTS * 70:
+	while accepted < RANDOM_POINTS and attempts < RANDOM_POINTS * 12:
 		attempts += 1
-		var x := rng.randf_range(18.0, WORLD_W - 18.0)
-		var y_pos := rng.randf_range(surface_y(x) + 30.0, WORLD_BOTTOM - 28.0)
+		var x := rng.randf_range(10.0, WORLD_W - 10.0)
+		var y_pos := rng.randf_range(surface_y(x) + 17.0, WORLD_BOTTOM - 16.0)
 		var candidate := Vector2(x, y_pos)
 		var cell := Vector2i(int(floor(x / POISSON_CELL)), int(floor(y_pos / POISSON_CELL)))
-		var spacing := rng.randf_range(MIN_SPACING, MIN_SPACING + 18.0)
+		var spacing := rng.randf_range(MIN_SPACING, MIN_SPACING + 2.0)
 		var valid := true
 		for cy in range(cell.y - 1, cell.y + 2):
 			for cx in range(cell.x - 1, cell.x + 2):
@@ -299,6 +321,7 @@ func make_mesh() -> void:
 	for i in range(points.size()):
 		point_faces.append([])
 		point_links.append([])
+
 	for i in range(0, triangulation.size(), 3):
 		var a_id: int = triangulation[i]
 		var b_id: int = triangulation[i + 1]
@@ -311,22 +334,27 @@ func make_mesh() -> void:
 			continue
 		if center.y < surface_y(center.x) - 2.0 or center.y > WORLD_BOTTOM + 2.0:
 			continue
-		if absf(cross(b - a, c - a)) < 60.0:
+		if absf(cross(b - a, c - a)) < 4.0:
 			continue
 		add_face(a_id, b_id, c_id)
 	build_buckets()
 
-
 func face_color(center: Vector2) -> Color:
 	var depth := maxf(0.0, center.y - surface_y(center.x))
-	var color := SOIL.lerp(SOIL_DARK, clampf(depth / 2600.0, 0.0, 0.19))
-	var tint := rng.randf_range(-0.022, 0.022)
+	var color := SOIL.lerp(SOIL_DARK, clampf(depth / 3900.0, 0.0, 0.22))
+	var warmth := rng.randf_range(-0.026, 0.026)
+	var mineral := rng.randf_range(-0.012, 0.012)
 	return Color(
-		clampf(color.r + tint, 0.0, 1.0),
-		clampf(color.g + tint, 0.0, 1.0),
-		clampf(color.b + tint, 0.0, 1.0),
+		clampf(color.r + warmth + mineral, 0.0, 1.0),
+		clampf(color.g + warmth * 0.56, 0.0, 1.0),
+		clampf(color.b + warmth * 0.12 - mineral * 0.4, 0.0, 1.0),
 		1.0
 	)
+
+func random_triangle_point(a: Vector2, b: Vector2, c: Vector2) -> Vector2:
+	var root_u := sqrt(rng.randf())
+	var v := rng.randf()
+	return a * (1.0 - root_u) + b * (root_u * (1.0 - v)) + c * (root_u * v)
 
 
 func add_face(a_id: int, b_id: int, c_id: int) -> void:
@@ -337,29 +365,62 @@ func add_face(a_id: int, b_id: int, c_id: int) -> void:
 	var center := (a + b + c) / 3.0
 	var depth := maxf(0.0, center.y - surface_y(center.x))
 	var hardness := 1
-	if depth > 420.0:
+	if depth > 620.0:
 		hardness = 2
-	if depth > 1150.0:
+	if depth > 1750.0:
 		hardness = 3
+
+	var base := face_color(center)
+	var vertex_colors := PackedColorArray([
+		base.lightened(rng.randf_range(0.015, 0.075)),
+		base.darkened(rng.randf_range(0.005, 0.055)),
+		base.lerp(Color("#d1a477"), rng.randf_range(0.01, 0.055))
+	])
+
 	var specks: Array = []
+	for i in range(rng.randi_range(4, 8)):
+		var pos := random_triangle_point(a, b, c)
+		specks.append({
+			"pos": pos,
+			"radius": rng.randf_range(0.28, 0.95),
+			"light": rng.randf() < 0.38,
+			"alpha": rng.randf_range(0.18, 0.58)
+		})
+
+	var grain_lines: Array = []
 	for i in range(rng.randi_range(1, 3)):
-		var root_u := sqrt(rng.randf())
-		var v := rng.randf()
-		var pos := a * (1.0 - root_u) + b * (root_u * (1.0 - v)) + c * (root_u * v)
-		specks.append({"pos": pos, "radius": rng.randf_range(0.8, 1.8), "light": rng.randf() < 0.42})
+		var start := random_triangle_point(a, b, c)
+		var finish := start + Vector2(rng.randf_range(-2.4, 2.4), rng.randf_range(-1.8, 1.8))
+		grain_lines.append({
+			"a": start,
+			"b": finish,
+			"light": rng.randf() < 0.48,
+			"width": rng.randf_range(0.25, 0.55)
+		})
+
 	var face_id := faces.size()
 	var ids := PackedInt32Array([a_id, b_id, c_id])
 	faces.append({
-		"id": face_id, "vertices": ids, "points": tri_points, "center": center,
-		"color": face_color(center), "depth": depth, "hardness": hardness,
-		"removed": false, "resource": "", "amount": 0, "specks": specks
+		"id": face_id,
+		"vertices": ids,
+		"points": tri_points,
+		"center": center,
+		"color": base,
+		"vertex_colors": vertex_colors,
+		"depth": depth,
+		"hardness": hardness,
+		"removed": false,
+		"resource": "",
+		"amount": 0,
+		"specks": specks,
+		"grain_lines": grain_lines
 	})
+
 	for id in ids:
 		point_faces[id].append(face_id)
 	link_points(a_id, b_id)
 	link_points(b_id, c_id)
 	link_points(c_id, a_id)
-
 
 func link_points(a: int, b: int) -> void:
 	if not point_links[a].has(b):
@@ -388,38 +449,37 @@ func build_buckets() -> void:
 
 
 func make_towns() -> void:
-	for position in [WORLD_W * 0.18, WORLD_W * 0.50, WORLD_W * 0.82]:
-		var x := float(position) + rng.randf_range(-80.0, 80.0)
+	for town_x in [WORLD_W * 0.18, WORLD_W * 0.50, WORLD_W * 0.82]:
+		var x := float(town_x) + rng.randf_range(-180.0, 180.0)
 		var people: Array = []
-		for i in range(rng.randi_range(2, 5)):
+		for i in range(rng.randi_range(3, 6)):
 			people.append({
 				"name": NAMES[rng.randi_range(0, NAMES.size() - 1)],
-				"offset": Vector2(rng.randf_range(-25.0, 25.0), rng.randf_range(-4.0, 3.0)),
-				"phase": rng.randf_range(0.0, TAU)
+				"offset": Vector2(rng.randf_range(-60.0, 60.0), 0.0),
+				"phase": rng.randf_range(0.0, TAU),
+				"coat": rng.randf_range(0.0, 1.0)
 			})
 		towns.append({
 			"pos": Vector2(x, surface_y(x)),
 			"name": TOWNS[rng.randi_range(0, TOWNS.size() - 1)],
-			"houses": rng.randi_range(2, 5),
+			"houses": rng.randi_range(3, 5),
 			"people": people
 		})
-
 
 func make_deposits() -> void:
 	var placed := 0
 	var attempts := 0
-	while placed < 92 and attempts < 6000:
+	while placed < 3200 and attempts < 80000:
 		attempts += 1
 		var face_id := rng.randi_range(0, faces.size() - 1)
 		var face: Dictionary = faces[face_id]
 		var depth: float = face["depth"]
-		if face["resource"] != "" or depth < 150.0 or depth > 1850.0:
+		if face["resource"] != "" or depth < 110.0 or depth > 2650.0:
 			continue
 		face["resource"] = "ore" if rng.randf() < 0.66 else "oil"
 		face["amount"] = rng.randi_range(1, 3)
 		faces[face_id] = face
 		placed += 1
-
 
 func make_anomalies() -> void:
 	var attempts := 0
@@ -438,16 +498,21 @@ func make_anomalies() -> void:
 
 
 func make_trees() -> void:
-	for i in range(34):
+	for i in range(155):
 		var x := rng.randf_range(30.0, WORLD_W - 30.0)
 		var near_town := false
 		for town in towns:
-			if absf(x - town["pos"].x) < 115.0:
+			if absf(x - town["pos"].x) < 190.0:
 				near_town = true
 				break
 		if not near_town:
-			trees.append({"pos": Vector2(x, surface_y(x)), "scale": rng.randf_range(0.7, 1.3), "shade": rng.randf_range(0.0, 1.0)})
-
+			trees.append({
+				"pos": Vector2(x, surface_y(x)),
+				"scale": rng.randf_range(0.72, 1.42),
+				"shade": rng.randf_range(0.0, 1.0),
+				"lean": rng.randf_range(-0.12, 0.12),
+				"seed": rng.randi()
+			})
 
 func solid_at(p: Vector2) -> bool:
 	if p.x < 0.0 or p.x >= WORLD_W:
@@ -837,117 +902,254 @@ func draw_world() -> void:
 	draw_set_transform(-camera, 0.0, Vector2.ONE)
 	draw_ridges()
 	draw_terrain()
-	draw_surface()
 	draw_towns()
+	# The soil lip is in the foreground, so it naturally buries the lower part of houses on slopes.
+	draw_surface()
 	draw_anomalies()
 	draw_player()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_hud()
 
-
 func draw_sky() -> void:
-	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#667b8a"))
-	draw_rect(Rect2(0.0, 0.0, VIEW.x, 250.0), Color("#f0ad76"))
-	draw_rect(Rect2(0.0, 190.0, VIEW.x, 190.0), Color("#d88e70"))
-	draw_circle(Vector2(1020.0, 180.0), 72.0, Color("#ffd18b"))
-	draw_circle(Vector2(1020.0, 180.0), 93.0, alpha(Color("#ffcd84"), 0.12))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, 300), Vector2(150, 178), Vector2(270, 280), Vector2(440, 145),
-		Vector2(590, 290), Vector2(760, 168), Vector2(925, 290), Vector2(1100, 150),
-		Vector2(1280, 294), Vector2(1280, 520), Vector2(0, 520)
-	]), Color("#576477"))
+	var sky_top := Color("#34485b")
+	var sky_mid := Color("#bd8978")
+	var sky_low := Color("#efbd87")
+	for band in range(60):
+		var y := float(band) * 12.0
+		var t := y / 720.0
+		var color := sky_top.lerp(sky_mid, clampf(t / 0.55, 0.0, 1.0))
+		if t > 0.55:
+			color = sky_mid.lerp(sky_low, (t - 0.55) / 0.45)
+		draw_rect(Rect2(0.0, y, VIEW.x, 13.0), color)
 
+	# Soft, hand-drawn cloud banks made entirely from layered translucent ellipses.
+	for cloud in [
+		[170.0, 155.0, 1.0], [510.0, 105.0, 0.72],
+		[880.0, 168.0, 0.84], [1160.0, 118.0, 0.66]
+	]:
+		var center := Vector2(float(cloud[0]), float(cloud[1]))
+		var scale := float(cloud[2])
+		var cloud_color := alpha(Color("#fff0d9"), 0.075)
+		draw_circle(center, 43.0 * scale, cloud_color)
+		draw_circle(center + Vector2(30.0, -9.0) * scale, 33.0 * scale, cloud_color)
+		draw_circle(center + Vector2(-30.0, 2.0) * scale, 29.0 * scale, cloud_color)
+		draw_circle(center + Vector2(0.0, 9.0) * scale, 36.0 * scale, alpha(Color("#fff4e2"), 0.055))
+
+	draw_circle(Vector2(1020.0, 180.0), 72.0, Color("#ffdba0"))
+	draw_circle(Vector2(1020.0, 180.0), 112.0, alpha(Color("#ffc98d"), 0.08))
 
 func draw_ridges() -> void:
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, surface_y(0) + 100), Vector2(350, 280), Vector2(650, 310),
-		Vector2(930, 270), Vector2(1300, 315), Vector2(1650, 264),
-		Vector2(2050, 325), Vector2(WORLD_W, surface_y(WORLD_W) + 100),
-		Vector2(WORLD_W, WORLD_BOTTOM), Vector2(0, WORLD_BOTTOM)
-	]), Color("#31434b"))
+	var ridge_far := PackedVector2Array([
+		Vector2(0.0, 370.0), Vector2(WORLD_W * 0.08, 250.0),
+		Vector2(WORLD_W * 0.17, 342.0), Vector2(WORLD_W * 0.29, 206.0),
+		Vector2(WORLD_W * 0.40, 330.0), Vector2(WORLD_W * 0.53, 220.0),
+		Vector2(WORLD_W * 0.65, 346.0), Vector2(WORLD_W * 0.78, 195.0),
+		Vector2(WORLD_W * 0.89, 332.0), Vector2(WORLD_W, 230.0),
+		Vector2(WORLD_W, WORLD_BOTTOM), Vector2(0.0, WORLD_BOTTOM)
+	])
+	draw_colored_polygon(ridge_far, Color("#51606a"))
+	draw_polyline(PackedVector2Array([
+		Vector2(0.0, 370.0), Vector2(WORLD_W * 0.08, 250.0),
+		Vector2(WORLD_W * 0.17, 342.0), Vector2(WORLD_W * 0.29, 206.0),
+		Vector2(WORLD_W * 0.40, 330.0), Vector2(WORLD_W * 0.53, 220.0),
+		Vector2(WORLD_W * 0.65, 346.0), Vector2(WORLD_W * 0.78, 195.0),
+		Vector2(WORLD_W * 0.89, 332.0), Vector2(WORLD_W, 230.0)
+	]), alpha(Color("#d6aa91"), 0.17), 3.0)
 
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(0.0, 430.0), Vector2(WORLD_W * 0.13, 325.0),
+		Vector2(WORLD_W * 0.24, 408.0), Vector2(WORLD_W * 0.37, 296.0),
+		Vector2(WORLD_W * 0.50, 414.0), Vector2(WORLD_W * 0.63, 310.0),
+		Vector2(WORLD_W * 0.76, 424.0), Vector2(WORLD_W * 0.88, 300.0),
+		Vector2(WORLD_W, 425.0), Vector2(WORLD_W, WORLD_BOTTOM),
+		Vector2(0.0, WORLD_BOTTOM)
+	]), Color("#455957"))
 
 func draw_terrain() -> void:
-	var visible := Rect2(camera - Vector2(60.0, 60.0), VIEW + Vector2(120.0, 120.0))
-	for face in faces:
-		if face["removed"]:
-			continue
-		var center: Vector2 = face["center"]
-		if not visible.has_point(center):
-			continue
-		var poly: PackedVector2Array = face["points"]
-		draw_colored_polygon(poly, face["color"])
-		draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]), Color("#59402f"), 1.4)
-		for speck in face["specks"]:
-			var speck_color := Color("#e0b98b") if speck["light"] else Color("#654733")
-			draw_circle(speck["pos"], float(speck["radius"]), alpha(speck_color, 0.56))
-		if face["resource"] == "ore":
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(0, -9), center + Vector2(7, 0),
-				center + Vector2(1, 8), center + Vector2(-7, 3)
-			]), Color("#9fe4df"))
-		elif face["resource"] == "oil":
-			draw_circle(center, 7.0, Color("#282735"))
-			draw_circle(center, 3.0, Color("#8c86b2"))
+	# Only visit buckets intersecting the camera. This keeps the larger world inexpensive to render.
+	var bx0 := clampi(int(floor(camera.x / BUCKET_SIZE)) - 1, 0, BUCKET_COLS - 1)
+	var bx1 := clampi(int(floor((camera.x + VIEW.x) / BUCKET_SIZE)) + 1, 0, BUCKET_COLS - 1)
+	var by0 := clampi(int(floor(camera.y / BUCKET_SIZE)) - 1, 0, BUCKET_ROWS - 1)
+	var by1 := clampi(int(floor((camera.y + VIEW.y) / BUCKET_SIZE)) + 1, 0, BUCKET_ROWS - 1)
+	var drawn_faces: Dictionary = {}
+
+	for by in range(by0, by1 + 1):
+		for bx in range(bx0, bx1 + 1):
+			for face_id in buckets[by * BUCKET_COLS + bx]:
+				if drawn_faces.has(face_id):
+					continue
+				drawn_faces[face_id] = true
+				var face: Dictionary = faces[face_id]
+				if face["removed"]:
+					continue
+				var poly: PackedVector2Array = face["points"]
+				var colors: PackedColorArray = face["vertex_colors"]
+				draw_polygon(poly, colors)
+
+				# Fine, low-contrast boundaries define the geology without looking like a wireframe.
+				draw_polyline(
+					PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]),
+					alpha(Color("#4b3428"), 0.45), 0.65
+				)
+
+				for grain in face["grain_lines"]:
+					var grain_color := Color("#d8ad7b") if grain["light"] else Color("#5d402c")
+					draw_line(grain["a"], grain["b"], alpha(grain_color, 0.42), float(grain["width"]))
+				for speck in face["specks"]:
+					var speck_color := Color("#e7c39a") if speck["light"] else Color("#503a2b")
+					draw_circle(speck["pos"], float(speck["radius"]), alpha(speck_color, float(speck["alpha"])))
+
+				var center: Vector2 = face["center"]
+				if face["resource"] == "ore":
+					draw_circle(center, 4.5, alpha(Color("#58c7c9"), 0.16))
+					draw_colored_polygon(PackedVector2Array([
+						center + Vector2(0.0, -4.0), center + Vector2(3.5, -0.5),
+						center + Vector2(1.0, 3.5), center + Vector2(-3.0, 1.5)
+					]), Color("#9fe4df"))
+				elif face["resource"] == "oil":
+					draw_circle(center, 3.6, Color("#282735"))
+					draw_circle(center, 1.6, Color("#8c86b2"))
 
 	for id in range(points.size()):
-		if point_alive[id] != 0 and visible.has_point(points[id]):
-			draw_circle(points[id], 1.65, Color("#503a2c"))
+		if point_alive[id] != 0 and Rect2(camera - Vector2(3.0, 3.0), VIEW + Vector2(6.0, 6.0)).has_point(points[id]):
+			draw_circle(points[id], 0.55, alpha(Color("#3d2c22"), 0.46))
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
-		draw_arc(points[selected_point], 12.0 + sin(anim * 7.0) * 1.2, 0.0, TAU, 30, Color("#fff1c8"), 1.8)
-
+		draw_arc(points[selected_point], 7.0 + sin(anim * 7.0) * 0.8, 0.0, TAU, 24, Color("#fff1c8"), 1.1)
 
 func draw_surface() -> void:
-	# The visible grass lip follows the same top-edge vertices as the mesh.
-	# When a surface vertex is mined, its grass segments disappear too.
+	# The foreground soil strip is drawn after the houses. It covers their feet on curved hillsides.
 	for i in range(surface.size() - 1):
-		if i >= point_alive.size() - 1:
-			break
 		if point_alive[i] == 0 or point_alive[i + 1] == 0:
 			continue
 		if not point_links[i].has(i + 1):
 			continue
-		var a: Vector2 = surface[i] + Vector2(0.0, -1.0)
-		var b: Vector2 = surface[i + 1] + Vector2(0.0, -1.0)
-		draw_line(a, b, Color("#263f35"), 8.0)
-		draw_line(a, b, Color("#81945e"), 4.0)
+		var a: Vector2 = surface[i]
+		var b: Vector2 = surface[i + 1]
+		var quad := PackedVector2Array([
+			a, b, b + Vector2(0.0, 18.0), a + Vector2(0.0, 18.0)
+		])
+		draw_polygon(quad, PackedColorArray([
+			Color("#9d7754"), Color("#8c694b"), Color("#76543d"), Color("#876044")
+		]))
+		draw_line(a, b, Color("#293c31"), 5.2)
+		draw_line(a + Vector2(0.0, -1.2), b + Vector2(0.0, -1.2), Color("#83945b"), 2.2)
+
+	# Grass blades are fixed at generation time, so procedural texture never flickers.
+	for blade in grass_blades:
+		var point_id: int = blade["point_id"]
+		if point_alive[point_id] == 0:
+			continue
+		var p: Vector2 = blade["pos"]
+		var h: float = blade["height"]
+		var lean: float = blade["lean"]
+		var tone: float = blade["tone"]
+		var blade_color := Color("#344c32").lerp(Color("#9ca969"), tone * 0.64)
+		draw_line(p, p + Vector2(lean, -h), alpha(blade_color, 0.76), 0.8)
+
+	# Layered canopy clusters, bark grooves and small branch highlights.
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
 		var scale: float = tree["scale"]
-		var leaf := Color("#23483f").lerp(Color("#37644c"), float(tree["shade"]))
-		draw_line(p, p + Vector2(0, -22.0 * scale), Color("#51453a"), 4.0 * scale)
-		draw_colored_polygon(PackedVector2Array([
-			p + Vector2(0, -68.0 * scale), p + Vector2(22.0 * scale, -24.0 * scale),
-			p + Vector2(-22.0 * scale, -24.0 * scale)
-		]), leaf.darkened(0.08))
-		draw_colored_polygon(PackedVector2Array([
-			p + Vector2(0, -48.0 * scale), p + Vector2(27.0 * scale, -6.0 * scale),
-			p + Vector2(-27.0 * scale, -6.0 * scale)
-		]), leaf)
-
+		var shade: float = tree["shade"]
+		var lean: float = tree["lean"]
+		var bark := Color("#554235").lerp(Color("#846249"), shade * 0.35)
+		var leaf_dark := Color("#1e3c33").lerp(Color("#2e5542"), shade * 0.35)
+		var leaf_mid := Color("#315942").lerp(Color("#55794c"), shade * 0.55)
+		var leaf_light := Color("#5d7548").lerp(Color("#94a45d"), shade * 0.35)
+		var top := p + Vector2(lean * 22.0 * scale, -65.0 * scale)
+		draw_line(p, top, bark, 4.0 * scale)
+		draw_line(p + Vector2(0.0, -18.0 * scale), p + Vector2(-13.0 * scale, -40.0 * scale), bark, 2.2 * scale)
+		draw_line(p + Vector2(lean * 9.0 * scale, -35.0 * scale), p + Vector2(13.0 * scale, -51.0 * scale), bark, 2.0 * scale)
+		draw_line(p + Vector2(-1.0 * scale, -23.0 * scale), p + Vector2(1.0 * scale, -49.0 * scale), alpha(Color("#d1a174"), 0.52), 0.8 * scale)
+		draw_circle(top + Vector2(0.0, -4.0 * scale), 17.0 * scale, leaf_dark)
+		draw_circle(top + Vector2(-15.0 * scale, 7.0 * scale), 16.0 * scale, leaf_mid)
+		draw_circle(top + Vector2(15.0 * scale, 7.0 * scale), 17.0 * scale, leaf_mid)
+		draw_circle(top + Vector2(0.0, 16.0 * scale), 18.0 * scale, leaf_dark)
+		draw_circle(top + Vector2(-7.0 * scale, -3.0 * scale), 9.0 * scale, leaf_light)
+		draw_circle(top + Vector2(11.0 * scale, 2.0 * scale), 7.0 * scale, alpha(leaf_light, 0.82))
+		draw_circle(top + Vector2(-20.0 * scale, 12.0 * scale), 2.0 * scale, alpha(Color("#b1b879"), 0.62))
+		draw_circle(top + Vector2(16.0 * scale, -8.0 * scale), 2.2 * scale, alpha(Color("#b1b879"), 0.54))
 
 func draw_towns() -> void:
 	for town in towns:
-		var p: Vector2 = town["pos"]
-		draw_line(p + Vector2(-72, 0), p + Vector2(72, 0), Color("#a58a61"), 3)
-		for h in range(int(town["houses"])):
-			var col := h % 3
-			var row := int(h / 3)
-			var hp := p + Vector2(float(col - 1) * 43.0 - 20.0, -15.0 - float(row) * 4.0)
-			draw_rect(Rect2(hp, Vector2(34, 24)), Color("#e0c49a"))
-			draw_colored_polygon(PackedVector2Array([
-				hp + Vector2(-5, 2), hp + Vector2(17, -18), hp + Vector2(39, 2)
-			]), Color("#a65d4b"))
-			draw_rect(Rect2(hp + Vector2(7, 9), Vector2(7, 10)), Color("#f0b968"))
-			draw_rect(Rect2(hp + Vector2(22, 10), Vector2(7, 14)), Color("#6a4f42"))
-		for person in town["people"]:
-			var bob := sin(anim * 2.5 + float(person["phase"])) * 1.4
-			var vp: Vector2 = p + person["offset"] + Vector2(0, -7 + bob)
-			draw_circle(vp + Vector2(0, 6), 7, Color("#3a3b3e"))
-			draw_circle(vp, 5, Color("#f1d4aa"))
-			draw_line(vp + Vector2(0, 4), vp + Vector2(0, 16), Color("#536d80"), 3)
-		draw_string(ThemeDB.fallback_font, p + Vector2(-54, -91), town["name"], HORIZONTAL_ALIGNMENT_LEFT, 115, 13, Color("#fff0cf"))
+		var base: Vector2 = town["pos"]
+		var house_count: int = int(town["houses"])
+		for h in range(house_count):
+			var offset_x := (float(h) - float(house_count - 1) * 0.5) * 51.0
+			var house_x := clampf(base.x + offset_x, 20.0, WORLD_W - 20.0)
+			var ground_y := surface_y(house_x)
+			var house_pos := Vector2(house_x, ground_y)
+			var angle := surface_angle(house_x)
+			var wall := Color("#b58c63").lerp(Color("#d4b58a"), float((h * 7 + int(seed_value)) % 10) / 18.0)
+			var roof := Color("#563e36").lerp(Color("#785044"), float((h * 3 + int(seed_value)) % 8) / 15.0)
 
+			# Transform each house to the local slope tangent, so foundations follow the hillside.
+			draw_set_transform(house_pos - camera, angle, Vector2.ONE)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-27.0, -1.0), Vector2(27.0, -1.0),
+				Vector2(22.0, 4.0), Vector2(-22.0, 4.0)
+			]), alpha(Color("#1b2722"), 0.25))
+			draw_polygon(PackedVector2Array([
+				Vector2(-21.0, -34.0), Vector2(21.0, -34.0),
+				Vector2(19.0, 0.0), Vector2(-19.0, 0.0)
+			]), PackedColorArray([
+				wall.lightened(0.10), wall, wall.darkened(0.22), wall.darkened(0.08)
+			]))
+			# Timber frame and horizontal weatherboard lines.
+			draw_line(Vector2(-19.0, -31.0), Vector2(-19.0, -2.0), Color("#604637"), 2.0)
+			draw_line(Vector2(19.0, -31.0), Vector2(19.0, -2.0), Color("#604637"), 2.0)
+			for board_y in [-25.0, -18.0, -11.0, -4.0]:
+				draw_line(Vector2(-17.0, board_y), Vector2(17.0, board_y), alpha(Color("#6d4d39"), 0.42), 0.8)
+			# Roof plane, ridge highlight and individual shingle seams.
+			draw_polygon(PackedVector2Array([
+				Vector2(-26.0, -32.0), Vector2(0.0, -53.0),
+				Vector2(26.0, -32.0), Vector2(20.0, -28.0),
+				Vector2(0.0, -45.0), Vector2(-20.0, -28.0)
+			]), PackedColorArray([
+				roof.lightened(0.18), roof.lightened(0.04), roof.darkened(0.24),
+				roof.darkened(0.12), roof, roof.darkened(0.08)
+			]))
+			draw_line(Vector2(-24.0, -32.0), Vector2(0.0, -53.0), alpha(Color("#c49a77"), 0.60), 1.3)
+			draw_line(Vector2(0.0, -53.0), Vector2(24.0, -32.0), alpha(Color("#261f20"), 0.62), 1.3)
+			for shingle in range(4):
+				var sy := -43.0 + float(shingle) * 3.6
+				draw_line(Vector2(-16.0 + float(shingle) * 4.0, sy), Vector2(16.0 - float(shingle) * 4.0, sy + 1.0), alpha(Color("#d2ab81"), 0.25), 0.7)
+			# Warm windows with a cool glass edge, shutters and a recessed door.
+			draw_rect(Rect2(-14.0, -26.0, 7.0, 9.0), Color("#5f5547"))
+			draw_rect(Rect2(-13.0, -25.0, 5.0, 7.0), Color("#dfbd83"))
+			draw_line(Vector2(-10.5, -25.0), Vector2(-10.5, -18.0), Color("#75563f"), 0.7)
+			draw_line(Vector2(-13.0, -21.5), Vector2(-8.0, -21.5), Color("#75563f"), 0.7)
+			draw_rect(Rect2(7.0, -26.0, 7.0, 9.0), Color("#5f5547"))
+			draw_rect(Rect2(8.0, -25.0, 5.0, 7.0), Color("#9ab6b0"))
+			draw_rect(Rect2(-3.5, -19.0, 8.0, 19.0), Color("#5d4435"))
+			draw_rect(Rect2(-2.0, -17.5, 5.0, 16.0), Color("#876247"))
+			draw_circle(Vector2(1.7, -9.0), 0.8, Color("#d9b778"))
+			# Chimney and a small stone base.
+			draw_rect(Rect2(12.0, -54.0, 6.0, 13.0), Color("#755247"))
+			draw_rect(Rect2(11.0, -55.0, 8.0, 2.5), Color("#9a6b55"))
+			draw_line(Vector2(-22.0, -1.0), Vector2(22.0, -1.0), Color("#5e493a"), 2.1)
+			draw_set_transform(-camera, 0.0, Vector2.ONE)
+
+	# Residents stand along the same contour rather than on a flat town-wide baseline.
+	for person in town["people"]:
+		var x := clampf(base.x + float(person["offset"].x), 12.0, WORLD_W - 12.0)
+		var p := Vector2(x, surface_y(x))
+		var bob := sin(anim * 2.2 + float(person["phase"])) * 1.0
+		var tone := float(person["coat"])
+		var coat := Color("#526a68").lerp(Color("#987353"), tone)
+		var slope := surface_angle(x)
+		var foot := p + Vector2(0.0, -1.0)
+		draw_set_transform(foot - camera, slope, Vector2.ONE)
+		draw_circle(Vector2(0.0, -2.0 + bob), 5.5, alpha(Color("#1d2626"), 0.35))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-4.2, -15.0 + bob), Vector2(4.2, -15.0 + bob),
+			Vector2(5.0, -3.0 + bob), Vector2(-5.0, -3.0 + bob)
+		]), coat)
+		draw_circle(Vector2(0.0, -20.0 + bob), 4.0, Color("#e0c29f"))
+		draw_arc(Vector2(0.0, -21.0 + bob), 4.0, PI, TAU, 12, Color("#59483b"), 1.4)
+		draw_line(Vector2(-2.0, -7.0 + bob), Vector2(-4.0, -1.0), Color("#433c34"), 1.4)
+		draw_line(Vector2(2.0, -7.0 + bob), Vector2(4.0, -1.0), Color("#433c34"), 1.4)
+		draw_set_transform(-camera, 0.0, Vector2.ONE)
 
 func draw_anomalies() -> void:
 	for anomaly in anomalies:
