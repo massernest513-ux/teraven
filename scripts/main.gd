@@ -1505,6 +1505,8 @@ func draw_surface() -> void:
 		var p: Vector2 = tree["pos"]
 		if p.x < camera.x - 130.0 or p.x > camera.x + VIEW.x + 130.0:
 			continue
+		if not tree_is_grounded(tree):
+			continue
 		var scale: float = float(tree["scale"])
 		var trunk_variant := int(tree["trunk_variant"])
 		var root_region: Rect2 = ATLAS_ROOTS_A if trunk_variant == 0 else ATLAS_ROOTS_B
