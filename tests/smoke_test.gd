@@ -132,7 +132,7 @@ func _run() -> void:
 		for id in ids:
 			if game.point_alive[id] != 0:
 				game.player = game.points[id]
-				var before := game.ore
+				var before: int = int(game.ore)
 				game.mine_point(id)
 				if game.ore > before:
 					ore_mined = true
@@ -151,7 +151,7 @@ func _run() -> void:
 		for id in ids:
 			if game.point_alive[id] != 0:
 				game.player = game.points[id]
-				var before := game.oil
+				var before: int = int(game.oil)
 				game.mine_point(id)
 				if game.oil > before:
 					oil_mined = true
