@@ -1,4 +1,4 @@
-# TERAVEN beta 1.1.2
+# TERAVEN beta 1.1.3
 
 
 ## Project note
@@ -29,7 +29,7 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 |---|---|
 | A / D or arrows | Walk |
 | Space | Jump |
-| Left mouse or E | Remove the nearest point and its connected triangles |
+| Left mouse or E | Mine a point in the direction the character is facing / aiming |
 | Right mouse | Walk along the surface |
 | F | Scan an exposed anomaly |
 | T | Trade at a settlement |
@@ -49,7 +49,7 @@ The Windows workflow imports the project, validates the dense random point cloud
 
 ## Versioning
 
-Current version: **beta 1.1.1**
+Current version: **beta 1.1.3**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -57,6 +57,13 @@ Current version: **beta 1.1.1**
 
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
+
+## beta 1.1.3
+
+- Mining follows the cursor direction rather than selecting only by proximity.
+- Reworked the player into a smaller, detailed humanoid silhouette.
+- Refined the continuous soil and turf surface and reduced terrain drawing overhead.
+- Removed the extra seed-field instruction and refreshed the title screen and HUD with a darker, mysterious visual style.
 
 ## beta 1.1.2
 
