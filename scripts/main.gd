@@ -70,6 +70,7 @@ var render_chunk_dirty := PackedByteArray()
 var dirty_render_chunk_ids: Array = []
 var terrain_canvas_material: CanvasItemMaterial
 var environment_atlas: Texture2D
+var atlas_keyed_pixel_count := 0
 var sky_gradient_texture: Texture2D
 var last_rendered_chunks := 0
 var last_rendered_faces := 0
@@ -155,8 +156,9 @@ func prepare_environment_art() -> void:
 			for y in range(atlas_image.get_height()):
 				for x in range(atlas_image.get_width()):
 					var pixel := atlas_image.get_pixel(x, y)
-					if pixel.b > 0.88 and pixel.r < 0.10 and pixel.g < 0.14:
+					if pixel.b > 0.72 and (pixel.b - maxf(pixel.r, pixel.g)) > 0.34:
 						atlas_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+						atlas_keyed_pixel_count += 1
 			environment_atlas = ImageTexture.create_from_image(atlas_image)
 	var sky_image := Image.create(1, 64, false, Image.FORMAT_RGBA8)
 	var sky_top := Color("#172a38")
