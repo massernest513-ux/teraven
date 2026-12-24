@@ -1349,7 +1349,7 @@ func draw_sky() -> void:
 		var cloud_modulate := Color("#7d899d").lerp(Color.WHITE, light)
 		draw_texture_rect_region(environment_atlas, Rect2(65.0, 126.0, 360.0, 126.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.90))
 		draw_texture_rect_region(environment_atlas, Rect2(510.0, 90.0, 250.0, 88.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.72))
-		draw_texture_rect_region(environment_atlas, Rect2(875.0, 142.0, 330.0, 116.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.82)
+		draw_texture_rect_region(environment_atlas, Rect2(875.0, 142.0, 330.0, 116.0), ATLAS_CLOUD, cloud_modulate * Color(1.0, 1.0, 1.0, 0.82))
 
 func draw_ridges() -> void:
 	var ridge_far := PackedVector2Array([
@@ -2166,6 +2166,7 @@ func load_game() -> bool:
 	drill_level = clampi(int(cfg.get_value("game", "drill_level", 1)), 1, 3)
 	day = maxi(1, int(cfg.get_value("game", "day", 1)))
 	day_clock = float(cfg.get_value("game", "day_clock", 0.0))
+	update_sky_gradient()
 	contract_type = String(cfg.get_value("game", "contract_type", "ore"))
 	contract_goal = int(cfg.get_value("game", "contract_goal", 6))
 	contract_progress = int(cfg.get_value("game", "contract_progress", 0))
