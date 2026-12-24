@@ -1323,6 +1323,9 @@ func draw_world() -> void:
 	draw_surface()
 	draw_anomalies()
 	draw_player()
+	var night_overlay := (1.0 - daylight_strength()) * 0.28
+	if night_overlay > 0.005:
+		draw_rect(Rect2(camera, VIEW), alpha(Color("#08111f"), night_overlay))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_hud()
 
