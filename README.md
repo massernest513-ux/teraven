@@ -1,4 +1,4 @@
-# TERAVEN 2.2
+# TERAVEN beta 1.1.1
 
 TERAVEN is a procedural 2D side-view exploration and excavation game. The world is wider and deeper, and its underground geology is a dense Delaunay triangulation of randomly placed points.
 
@@ -39,3 +39,14 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 ## Validation
 
 The Windows workflow imports the project, validates the dense random point cloud and small average face area, checks brown gradient face materials and decorative grain, verifies slope-aware settlements, tests mining and neighbor-link removal, checks resources/anomalies and save persistence, launches the game, and exports the Windows executable.
+
+
+## Versioning
+
+Current version: **beta 1.1.1**
+
+- The first number counts global changes.
+- The second number counts small changes.
+- The third number counts how many times a small change has been fixed.
+
+The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
