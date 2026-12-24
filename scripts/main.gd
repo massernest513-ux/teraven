@@ -234,32 +234,62 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _physics(delta: float) -> void:
-	var near_surface := player.y <= surface_y(player.x) - float(PLAYER_H - 1) + 4.0
-	var next_x := player.x + velocity.x * delta
-	if near_surface and grounded and surface_supported(next_x):
-		player.x = next_x
-		player.y = surface_y(next_x) - float(PLAYER_H - 1)
-	else:
-		if not body_solid(Vector2(next_x, player.y)):
-			player.x = next_x
+	var horizontal_delta := velocity.x * delta
+	var current_ground_y := surface_y(player.x) - float(PLAYER_H - 1)
+	var surface_contact := surface_supported(player.x) and absf(player.y - current_ground_y) <= 8.0
+	if absf(horizontal_delta) > 0.001:
+		if surface_contact:
+			# Short substeps keep the feet attached to any continuous hillside.
+			var steps := maxi(1, int(ceil(absf(horizontal_delta) / 1.5)))
+			var step_delta := horizontal_delta / float(steps)
+			for step_index in range(steps):
+				var sample_x := clampf(player.x + step_delta, PLAYER_W, WORLD_W - PLAYER_W)
+				if surface_supported(sample_x):
+					var sample_ground_y := surface_y(sample_x) - float(PLAYER_H - 1)
+					var vertical_change := sample_ground_y - player.y
+					if vertical_change > 24.0:
+						player.x = sample_x
+						grounded = false
+						break
+					player.x = sample_x
+					player.y = sample_ground_y
+					velocity.y = 0.0
+					grounded = true
+				else:
+					if body_solid(Vector2(sample_x, player.y)):
+						velocity.x = 0.0
+						move_target = NO_TARGET
+						break
+					player.x = sample_x
+					grounded = false
 		else:
-			velocity.x = 0.0
-			move_target = NO_TARGET
-	velocity.y = minf(velocity.y + GRAVITY * delta, 720.0)
-	var next_y := player.y + velocity.y * delta
-	if body_solid(Vector2(player.x, next_y)):
-		if velocity.y > 0.0:
-			var settle_y := next_y
-			var safety := 0
-			while settle_y > player.y and body_solid(Vector2(player.x, settle_y)) and safety < 40:
-				settle_y -= 1.0
-				safety += 1
-			player.y = settle_y
-			grounded = true
+			var next_x := clampf(player.x + horizontal_delta, PLAYER_W, WORLD_W - PLAYER_W)
+			if not body_solid(Vector2(next_x, player.y)):
+				player.x = next_x
+			else:
+				velocity.x = 0.0
+				move_target = NO_TARGET
+	var target_ground_y := surface_y(player.x) - float(PLAYER_H - 1)
+	if surface_supported(player.x) and absf(player.y - target_ground_y) <= 8.0:
+		player.y = target_ground_y
 		velocity.y = 0.0
+		grounded = true
 	else:
-		player.y = next_y
-		grounded = false
+		velocity.y = minf(velocity.y + GRAVITY * delta, 720.0)
+		var next_y := player.y + velocity.y * delta
+		if body_solid(Vector2(player.x, next_y)):
+			if velocity.y > 0.0:
+				var settle_y := next_y
+				var safety := 0
+				while settle_y > player.y and body_solid(Vector2(player.x, settle_y)) and safety < 40:
+					settle_y -= 1.0
+					safety += 1
+				player.y = settle_y
+				grounded = true
+			velocity.y = 0.0
+		else:
+			player.y = next_y
+			grounded = false
 
 func new_world(forced_seed: int = -1) -> void:
 	if forced_seed < 0:
@@ -715,17 +745,10 @@ func solid_at(p: Vector2) -> bool:
 
 
 func body_solid(p: Vector2) -> bool:
-	var offsets := [
-		Vector2(-PLAYER_W + 1.0, -PLAYER_H + 2.0), Vector2(PLAYER_W - 1.0, -PLAYER_H + 2.0),
-		Vector2(-PLAYER_W + 1.0, 0.0), Vector2(PLAYER_W - 1.0, 0.0),
-		Vector2(-PLAYER_W + 1.0, PLAYER_H - 1.0), Vector2(PLAYER_W - 1.0, PLAYER_H - 1.0),
-		Vector2(0.0, PLAYER_H - 1.0)
-	]
-	for offset in offsets:
+	for offset in PLAYER_BODY_OFFSETS:
 		if solid_at(p + offset):
 			return true
 	return false
-
 
 func point_in_triangle(p: Vector2, tri: PackedVector2Array) -> bool:
 	var a: Vector2 = tri[0]
@@ -1172,23 +1195,16 @@ func draw_world() -> void:
 	draw_hud()
 
 func draw_sky() -> void:
-	var sky_top := Color("#172a38")
-	var sky_mid := Color("#52616b")
-	var sky_low := Color("#b17e70")
-	for band in range(60):
-		var y := float(band) * 12.0
-		var t := y / 720.0
-		var color := sky_top.lerp(sky_mid, clampf(t / 0.58, 0.0, 1.0))
-		if t > 0.58:
-			color = sky_mid.lerp(sky_low, (t - 0.58) / 0.42)
-		draw_rect(Rect2(0.0, y, VIEW.x, 13.0), color)
-	# A quiet twilight disk and broken, wind-cut cloud layers.
+	if sky_gradient_texture != null:
+		draw_texture_rect(sky_gradient_texture, Rect2(Vector2.ZERO, VIEW), false)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#52616b"))
 	draw_circle(Vector2(1020.0, 180.0), 74.0, Color("#e8c99a"))
 	draw_circle(Vector2(1020.0, 180.0), 108.0, alpha(Color("#e8c99a"), 0.07))
-	draw_cloud_mass(Vector2(170.0, 155.0), 210.0, 54.0, 2)
-	draw_cloud_mass(Vector2(510.0, 105.0), 175.0, 42.0, 5)
-	draw_cloud_mass(Vector2(850.0, 142.0), 245.0, 58.0, 8)
-	draw_cloud_mass(Vector2(1160.0, 118.0), 150.0, 40.0, 11)
+	if environment_atlas != null:
+		draw_texture_rect_region(environment_atlas, Rect2(65.0, 126.0, 360.0, 126.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.90))
+		draw_texture_rect_region(environment_atlas, Rect2(510.0, 90.0, 250.0, 88.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.72))
+		draw_texture_rect_region(environment_atlas, Rect2(875.0, 142.0, 330.0, 116.0), ATLAS_CLOUD, Color(1.0, 1.0, 1.0, 0.82))
 
 func draw_ridges() -> void:
 	var ridge_far := PackedVector2Array([
@@ -1222,6 +1238,19 @@ func draw_terrain() -> void:
 	var bx1 := clampi(int(floor((camera.x + VIEW.x) / BUCKET_SIZE)) + 1, 0, BUCKET_COLS - 1)
 	var by0 := clampi(int(floor(camera.y / BUCKET_SIZE)) - 1, 0, BUCKET_ROWS - 1)
 	var by1 := clampi(int(floor((camera.y + VIEW.y) / BUCKET_SIZE)) + 1, 0, BUCKET_ROWS - 1)
+	last_rendered_chunks = 0
+	last_rendered_faces = 0
+	for by in range(by0, by1 + 1):
+		for bx in range(bx0, bx1 + 1):
+			var chunk_id := by * BUCKET_COLS + bx
+			var mesh: ArrayMesh = render_chunk_meshes[chunk_id]
+			if mesh == null:
+				continue
+			var origin := Vector2(float(bx) * BUCKET_SIZE, float(by) * BUCKET_SIZE)
+			draw_mesh(mesh, null, Transform2D(0.0, origin))
+			last_rendered_chunks += 1
+			last_rendered_faces += render_chunk_faces[chunk_id].size()
+	# Only sparse, revealed deposits require dynamic per-face drawing.
 	draw_stamp += 1
 	if draw_stamp >= 2000000000:
 		draw_stamp = 1
@@ -1233,35 +1262,16 @@ func draw_terrain() -> void:
 					continue
 				face_draw_stamp[face_id] = draw_stamp
 				var face: Dictionary = faces[face_id]
-				var poly: PackedVector2Array = face["points"]
-				if face["mined"]:
-					var mined_color := mined_face_color(face)
-					draw_colored_polygon(poly, mined_color)
-					if int(face_id) % 3 == 0:
-						draw_polyline(PackedVector2Array([poly[0], poly[1], poly[2], poly[0]]), alpha(Color("#202c31"), 0.46), 0.55)
-					if int(face_id) % 7 == 0:
-						var center: Vector2 = face["center"]
-						draw_line(center + Vector2(-4.0, 1.0), center + Vector2(3.0, -2.0), alpha(Color("#a2aca8"), 0.22), 0.7)
-						draw_circle(center + Vector2(2.0, 1.0), 0.55, alpha(Color("#c5c6b7"), 0.24))
+				if face["mined"] or not face["revealed"]:
 					continue
-				draw_colored_polygon(poly, face["color"])
-				if (int(face_id) % 5) == 0:
-					var specks: PackedVector2Array = face["specks"]
-					for speck_pos in specks:
-						draw_circle(speck_pos, 0.48, alpha(Color("#ead0a5"), 0.28))
-				if (int(face_id) % 13) == 0:
-					for grain in face["grain_lines"]:
-						var grain_color := Color("#d8ad7b") if grain["light"] else Color("#5d402c")
-						draw_line(grain["a"], grain["b"], alpha(grain_color, 0.18), 0.38)
-				if face["revealed"]:
-					var center: Vector2 = face["center"]
-					if face["resource"] == "ore":
-						var variant := String(face["resource_variant"])
-						var mineral_color: Color = MINERAL_COLORS.get(variant, Color("#888477"))
-						draw_line(center + Vector2(-3.0, 1.0), center + Vector2(3.0, -1.0), alpha(mineral_color, 0.32), 1.0)
-						draw_circle(center, 0.8, alpha(mineral_color.lightened(0.2), 0.36))
-					elif face["resource"] == "oil":
-						draw_line(center + Vector2(-2.5, 0.5), center + Vector2(2.5, -0.5), alpha(Color("#282735"), 0.38), 1.0)
+				var center: Vector2 = face["center"]
+				if face["resource"] == "ore":
+					var variant := String(face["resource_variant"])
+					var mineral_color: Color = MINERAL_COLORS.get(variant, Color("#888477"))
+					draw_line(center + Vector2(-3.0, 1.0), center + Vector2(3.0, -1.0), alpha(mineral_color, 0.42), 1.1)
+					draw_circle(center, 1.0, alpha(mineral_color.lightened(0.2), 0.48))
+				elif face["resource"] == "oil":
+					draw_line(center + Vector2(-2.5, 0.5), center + Vector2(2.5, -0.5), alpha(Color("#282735"), 0.44), 1.0)
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
 		draw_arc(points[selected_point], 7.0, 0.0, TAU, 24, Color("#f3d9a0"), 1.1)
 
@@ -1353,18 +1363,24 @@ func mined_face_color(face: Dictionary) -> Color:
 
 
 func surface_supported(world_x: float) -> bool:
+	if surface.is_empty() or point_faces.is_empty():
+		return false
 	var x := clampf(world_x, 0.0, WORLD_W)
-	return solid_at(Vector2(x, surface_y(x) + 6.0))
-
+	var surface_id := clampi(int(round(x / SURFACE_STEP)), 0, surface.size() - 1)
+	var local_surface_y := surface_y(x)
+	for face_id in point_faces[surface_id]:
+		var face: Dictionary = faces[face_id]
+		if not face["mined"] and float(face["center"].y) >= local_surface_y - 5.0:
+			return true
+	return false
 
 func tree_is_grounded(tree: Dictionary) -> bool:
 	var p: Vector2 = tree["pos"]
-	# The trunk's exact root must still sit on solid, unmined terrain.
-	# Side probes prevent a tree from remaining visible on a one-pixel sliver.
-	if not solid_at(Vector2(p.x, p.y + 7.0)):
+	if absf(p.y - surface_y(p.x)) > 10.0:
 		return false
-	return solid_at(Vector2(p.x - 5.0, p.y + 7.0)) or solid_at(Vector2(p.x + 5.0, p.y + 7.0))
-
+	if not surface_supported(p.x):
+		return false
+	return surface_supported(p.x - 5.0) or surface_supported(p.x + 5.0)
 
 func draw_grass_blade(blade: Dictionary) -> void:
 	var root: Vector2 = blade["pos"]
