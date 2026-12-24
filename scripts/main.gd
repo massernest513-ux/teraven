@@ -72,6 +72,8 @@ var menu_choice := 0
 var has_save := false
 var completed := false
 var title_art: Texture2D
+var seed_input := ""
+var seed_editing := false
 
 
 func _ready() -> void:
@@ -826,6 +828,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.keycode == KEY_F11 or (key.keycode == KEY_ENTER and key.alt_pressed):
 			toggle_fullscreen()
 			return
+		if screen == "title" and seed_editing:
+			if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+				var chosen_seed := int(seed_input) if not seed_input.is_empty() else seed_value
+				new_world(chosen_seed)
+				new_contract()
+				seed_editing = false
+			elif key.keycode == KEY_ESCAPE:
+				seed_editing = false
+			elif key.keycode == KEY_BACKSPACE:
+				seed_input = seed_input.left(maxi(0, seed_input.length() - 1))
+			elif key.unicode >= 48 and key.unicode <= 57 and seed_input.length() < 10:
+				seed_input += char(key.unicode)
+			queue_redraw()
+			return
 		if screen != "game":
 			menu_key(key.keycode)
 			return
@@ -1213,11 +1229,16 @@ func button_draw(rect: Rect2, label: String, color: Color) -> void:
 
 
 func draw_title_backdrop() -> void:
-	if title_art != null:
-		draw_texture_rect(title_art, Rect2(Vector2.ZERO, VIEW), false)
-	else:
-		draw_sky()
-	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07111d"), 0.2))
+	draw_sky()
+	draw_set_transform(-camera, 0.0, Vector2.ONE)
+	draw_ridges()
+	draw_terrain()
+	draw_towns()
+	draw_surface()
+	draw_anomalies()
+	draw_player()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(Vector2.ZERO, VIEW), alpha(Color("#07111d"), 0.28))
 
 
 func draw_title() -> void:
@@ -1228,10 +1249,15 @@ func draw_title() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(110, 210), "ТЫ КОПАЕШЬ НЕ В БЛОКИ. ТЫ КОПАЕШЬ В МИР.", HORIZONTAL_ALIGNMENT_LEFT, 440, 13, Color("#a9d0c4"))
 	draw_line(Vector2(110, 232), Vector2(545, 232), alpha(Color("#d4ad72"), 0.75), 1.5)
 	draw_string(ThemeDB.fallback_font, Vector2(110, 268), "Исследуй недра треугольной земли.", HORIZONTAL_ALIGNMENT_LEFT, 440, 16, Color("#d1d8ce"))
+	draw_string(ThemeDB.fallback_font, Vector2(115, 294), "SEED МИРА", HORIZONTAL_ALIGNMENT_LEFT, 110, 12, Color("#e8c58a"))
+	draw_rect(Rect2(225, 276, 305, 32), Color("#263743"))
+	draw_rect(Rect2(225, 276, 305, 32), alpha(Color("#eacb91"), 0.7 if seed_editing else 0.3), false, 1.0)
+	draw_string(ThemeDB.fallback_font, Vector2(238, 298), seed_input if seed_editing else str(seed_value), HORIZONTAL_ALIGNMENT_LEFT, 275, 16, Color("#f3e5cd"))
+	draw_string(ThemeDB.fallback_font, Vector2(115, 315), "Введи число и нажми Enter", HORIZONTAL_ALIGNMENT_LEFT, 415, 11, Color("#9db9ad"))
 	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
 	for i in range(4):
-		menu_button(Rect2(115, 315 + float(i) * 68.0, 415, 54), labels[i], i == menu_choice, i == 1 and not has_save)
-	draw_string(ThemeDB.fallback_font, Vector2(110, 612), "СЛУЧАЙНЫЕ ТОЧКИ · НЕРЕГУЛЯРНЫЕ ТРЕУГОЛЬНИКИ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
+		menu_button(Rect2(115, 338 + float(i) * 62.0, 415, 48), labels[i], i == menu_choice, i == 1 and not has_save)
+	draw_string(ThemeDB.fallback_font, Vector2(110, 626), "ПРОЦЕДУРНАЯ ДОЛИНА · ТРЕУГОЛЬНАЯ ГЕОЛОГИЯ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
 	draw_string(ThemeDB.fallback_font, Vector2(820, 660), "F11 / ALT+ENTER — ПОЛНЫЙ ЭКРАН", HORIZONTAL_ALIGNMENT_LEFT, 380, 13, Color("#f0dfc0"))
 
 
@@ -1380,9 +1406,13 @@ func menu_click(pos: Vector2) -> void:
 				menu_choice = i
 				activate_menu()
 				return
-	var base_y := 315.0 if screen == "title" else 267.0
+	if screen == "title" and Rect2(225, 276, 305, 32).has_point(pos):
+		seed_editing = true
+		seed_input = str(seed_value)
+		return
+	var base_y := 338.0 if screen == "title" else 267.0
 	for i in range(4):
-		var rect := Rect2(115, base_y + float(i) * 68.0, 415, 54) if screen == "title" else Rect2(450, base_y + float(i) * 62.0, 380, 50)
+		var rect := Rect2(115, base_y + float(i) * 62.0, 415, 48) if screen == "title" else Rect2(450, base_y + float(i) * 62.0, 380, 50)
 		if rect.has_point(pos):
 			menu_choice = i
 			activate_menu()
