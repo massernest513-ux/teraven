@@ -18,6 +18,7 @@ const SPEED := 190.0
 const GRAVITY := 1120.0
 const JUMP := 390.0
 const SAVE_PATH := "user://teraven_beta_114_save.cfg"
+const LEGACY_SAVE_PATH := "user://teraven_beta_112_save.cfg"
 const NO_TARGET := -10000.0
 const SOIL := Color("#9c704d")
 const SOIL_DARK := Color("#6f503a")
@@ -1831,18 +1832,32 @@ func save_game() -> void:
 
 func load_game() -> bool:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
-		return false
+	var legacy_format := false
+	var load_error := cfg.load(SAVE_PATH)
+	if load_error != OK:
+		load_error = cfg.load(LEGACY_SAVE_PATH)
+		if load_error != OK:
+			return false
+		legacy_format = true
 	var saved_seed := int(cfg.get_value("game", "seed", -1))
 	if saved_seed < 0:
 		return false
 	new_world(saved_seed)
-	var mined_faces: PackedInt32Array = cfg.get_value("world", "mined_faces", PackedInt32Array())
-	for face_id in mined_faces:
-		if face_id >= 0 and face_id < faces.size():
-			var face: Dictionary = faces[face_id]
-			face["mined"] = true
-			faces[face_id] = face
+	if legacy_format:
+		# Older saves removed vertices and their incident faces. Rebuild the old
+		# excavation as grey, passable faces while keeping the new mesh intact.
+		var old_removed_points: PackedInt32Array = cfg.get_value("world", "removed_points", PackedInt32Array())
+		for point_id in old_removed_points:
+			if point_id >= 0 and point_id < point_faces.size():
+				erase_point_geometry(point_id)
+	else:
+		var mined_faces: PackedInt32Array = cfg.get_value("world", "mined_faces", PackedInt32Array())
+		for face_id in mined_faces:
+			if face_id >= 0 and face_id < faces.size():
+				var face: Dictionary = faces[face_id]
+				face["mined"] = true
+				faces[face_id] = face
+	# Exposed anomaly state can be reconstructed from excavated anomaly faces.
 	for i in range(anomalies.size()):
 		var anomaly_face: int = anomalies[i]["face_id"]
 		if anomaly_face >= 0 and anomaly_face < faces.size() and faces[anomaly_face]["mined"]:
@@ -1865,11 +1880,15 @@ func load_game() -> bool:
 	contract_goal = int(cfg.get_value("game", "contract_goal", 6))
 	contract_progress = int(cfg.get_value("game", "contract_progress", 0))
 	contract_reward = int(cfg.get_value("game", "contract_reward", 55))
-	dug_faces = int(cfg.get_value("game", "dug_faces", mined_faces.size()))
+	dug_faces = int(cfg.get_value("game", "dug_faces", 0))
 	deepest = float(cfg.get_value("game", "deepest", 0.0))
 	player = cfg.get_value("player", "position", player)
 	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
 	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
-	notice = "Экспедиция загружена · выработано граней: %d." % mined_faces.size()
+	if legacy_format:
+		notice = "Старая экспедиция преобразована · шахты сохранены."
+		save_game()
+	else:
+		notice = "Экспедиция загружена · выработано граней: %d." % dug_faces
 	return true
 
