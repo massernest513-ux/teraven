@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.2.3"
+const VERSION_LABEL := "BETA 1.3.1"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -12,6 +12,10 @@ const POISSON_CELL := 24.0
 const BUCKET_SIZE := 128.0
 const BUCKET_COLS := 64
 const BUCKET_ROWS := 29
+const FOG_CELL_SIZE := 96.0
+const FOG_COLS := 86
+const FOG_ROWS := 38
+const FOG_REVEAL_RADIUS := 198.0
 const PLAYER_W := 6.5
 const PLAYER_H := 17.0
 const SPEED := 220.0
@@ -75,6 +79,9 @@ var revealed_face_ids: Array = []
 var render_chunk_meshes: Array = []
 var render_chunk_dirty := PackedByteArray()
 var dirty_render_chunk_ids: Array = []
+var fog_revealed := PackedByteArray()
+var fog_discovery_dirty := false
+var fog_autosave_timer := 0.0
 var terrain_canvas_material: CanvasItemMaterial
 var environment_atlas: Texture2D
 var atlas_keyed_pixel_count := 0
@@ -354,6 +361,13 @@ func _process(delta: float) -> void:
 		walk_phase += delta * clampf(absf(velocity.x) * 0.028, 2.2, 6.8)
 	player.x = clampf(player.x, PLAYER_W, WORLD_W - PLAYER_W)
 	player.y = clampf(player.y, 100.0, WORLD_BOTTOM)
+	if update_fog_reveal():
+		fog_discovery_dirty = true
+		fog_autosave_timer = 0.0
+	if fog_discovery_dirty:
+		fog_autosave_timer += delta
+		if fog_autosave_timer >= 3.0:
+			save_fog_discovery()
 	deepest = maxf(deepest, maxf(0.0, player.y - surface_y(player.x)))
 	update_camera()
 	queue_redraw()
@@ -486,6 +500,10 @@ func new_world(forced_seed: int = -1) -> void:
 	render_chunk_meshes.clear()
 	render_chunk_dirty = PackedByteArray()
 	dirty_render_chunk_ids.clear()
+	fog_revealed.resize(FOG_COLS * FOG_ROWS)
+	fog_revealed.fill(0)
+	fog_discovery_dirty = false
+	fog_autosave_timer = 0.0
 	surface = PackedVector2Array()
 	surface_heights.clear()
 	trees.clear()
@@ -1370,6 +1388,7 @@ func draw_world() -> void:
 	draw_ridges()
 	draw_underground_backdrop()
 	draw_terrain()
+	draw_fog_of_war()
 	draw_cave_lantern()
 	draw_towns()
 	draw_surface()
@@ -1652,6 +1671,128 @@ func draw_cloud_mass(center: Vector2, width: float, height: float, seed: int) ->
 
 
 
+func fog_cell_id(col: int, row: int) -> int:
+	return row * FOG_COLS + col
+
+
+func update_fog_reveal() -> bool:
+	if fog_revealed.size() != FOG_COLS * FOG_ROWS:
+		fog_revealed.resize(FOG_COLS * FOG_ROWS)
+		fog_revealed.fill(0)
+	var min_col := clampi(int(floor((player.x - FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_COLS - 1)
+	var max_col := clampi(int(floor((player.x + FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_COLS - 1)
+	var min_row := clampi(int(floor((player.y - FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_ROWS - 1)
+	var max_row := clampi(int(floor((player.y + FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_ROWS - 1)
+	var radius_squared := FOG_REVEAL_RADIUS * FOG_REVEAL_RADIUS
+	var changed := false
+	for row in range(min_row, max_row + 1):
+		for col in range(min_col, max_col + 1):
+			var id := fog_cell_id(col, row)
+			if fog_revealed[id] != 0:
+				continue
+			var x0 := float(col) * FOG_CELL_SIZE
+			var y0 := float(row) * FOG_CELL_SIZE
+			var nearest_x := clampf(player.x, x0, minf(WORLD_W, x0 + FOG_CELL_SIZE))
+			var nearest_y := clampf(player.y, y0, minf(WORLD_BOTTOM, y0 + FOG_CELL_SIZE))
+			var dx := player.x - nearest_x
+			var dy := player.y - nearest_y
+			if dx * dx + dy * dy <= radius_squared:
+				fog_revealed[id] = 1
+				changed = true
+	return changed
+
+
+func fog_cell_polygon(col: int, row: int) -> PackedVector2Array:
+	var x0 := float(col) * FOG_CELL_SIZE - 1.5
+	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) + 1.5
+	var y0 := float(row) * FOG_CELL_SIZE
+	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
+	if x1 <= x0 or y1 <= y0:
+		return PackedVector2Array()
+	var poly := PackedVector2Array()
+	var phase := float(col) * 1.731 + float(row) * 2.417
+	for i in range(7):
+		var t := float(i) / 6.0
+		var x := lerpf(x0, x1, t)
+		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
+		var drift := sin(t * PI * 2.0 + phase) * 2.5 + sin(t * PI * 4.0 - phase * 0.7) * 1.2
+		poly.append(Vector2(x, maxf(ground_y, y0 + drift)))
+	for i in range(1, 4):
+		var t := float(i) / 4.0
+		var y := lerpf(y0, y1, t)
+		poly.append(Vector2(x1 + sin(t * PI + phase) * 3.5, y))
+	for i in range(6, -1, -1):
+		var t := float(i) / 6.0
+		var x := lerpf(x0, x1, t)
+		var sag := sin(t * PI * 2.0 + phase * 1.3) * 3.0 + cos(t * PI * 3.0 + phase) * 1.4
+		poly.append(Vector2(x, y1 + sag))
+	for i in range(3, 0, -1):
+		var t := float(i) / 4.0
+		var y := lerpf(y0, y1, t)
+		poly.append(Vector2(x0 + sin(t * PI + phase * 1.2) * 3.0, y))
+	return poly
+
+
+func fog_ribbon_polygon(col: int, row: int, layer: int) -> PackedVector2Array:
+	var x0 := float(col) * FOG_CELL_SIZE + 5.0
+	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) - 5.0
+	var y0 := float(row) * FOG_CELL_SIZE
+	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
+	var phase := float(col) * 2.13 + float(row) * 1.37 + float(layer) * 2.8
+	var upper := PackedVector2Array()
+	var lower := PackedVector2Array()
+	for i in range(7):
+		var t := float(i) / 6.0
+		var x := lerpf(x0, x1, t)
+		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
+		var center := y0 + FOG_CELL_SIZE * (0.31 if layer == 0 else 0.69)
+		center += sin(t * PI * 2.0 + phase) * 8.0 + sin(t * PI * 4.0 - phase) * 3.5
+		center = clampf(center, ground_y + 15.0, y1 - 12.0)
+		var half_width := 4.0 + 2.5 * (0.5 + 0.5 * sin(t * PI * 2.0 + phase * 1.4))
+		upper.append(Vector2(x, center - half_width))
+		lower.append(Vector2(x, center + half_width))
+	var ribbon := upper.duplicate()
+	for i in range(lower.size() - 1, -1, -1):
+		ribbon.append(lower[i])
+	return ribbon
+
+
+func draw_fog_of_war() -> void:
+	if fog_revealed.size() != FOG_COLS * FOG_ROWS:
+		return
+	var first_col := clampi(int(floor(camera.x / FOG_CELL_SIZE)) - 1, 0, FOG_COLS - 1)
+	var last_col := clampi(int(floor((camera.x + VIEW.x) / FOG_CELL_SIZE)) + 1, 0, FOG_COLS - 1)
+	var first_row := clampi(int(floor(camera.y / FOG_CELL_SIZE)) - 1, 0, FOG_ROWS - 1)
+	var last_row := clampi(int(floor((camera.y + VIEW.y) / FOG_CELL_SIZE)) + 1, 0, FOG_ROWS - 1)
+	for row in range(first_row, last_row + 1):
+		for col in range(first_col, last_col + 1):
+			if fog_revealed[fog_cell_id(col, row)] != 0:
+				continue
+			var shape := fog_cell_polygon(col, row)
+			if shape.size() < 3:
+				continue
+			var tone := 0.19 + 0.025 * sin(float(col) * 1.7 + float(row) * 0.9)
+			draw_colored_polygon(shape, Color(0.72, 0.80, 0.85, tone))
+			var ribbon_a := fog_ribbon_polygon(col, row, 0)
+			if ribbon_a.size() >= 3:
+				draw_colored_polygon(ribbon_a, Color(0.88, 0.93, 0.96, 0.13))
+			if (col + row) % 2 == 0:
+				var ribbon_b := fog_ribbon_polygon(col, row, 1)
+				if ribbon_b.size() >= 3:
+					draw_colored_polygon(ribbon_b, Color(0.62, 0.73, 0.80, 0.09))
+
+
+func save_fog_discovery() -> void:
+	var cfg := ConfigFile.new()
+	var load_error := cfg.load(SAVE_PATH)
+	if load_error != OK:
+		return
+	cfg.set_value("world", "revealed_fog_cells", fog_revealed)
+	if cfg.save(SAVE_PATH) == OK:
+		fog_discovery_dirty = false
+		fog_autosave_timer = 0.0
+
+
 func draw_cave_lantern() -> void:
 	if player.y <= surface_y(player.x) + 52.0:
 		return
@@ -1863,7 +2004,7 @@ func draw_hud() -> void:
 	var edge := Color("#34465c")
 	var paper := Color("#243347")
 	var muted := Color("#617187")
-	draw_rect(Rect2(0, 0, VIEW.x, 82), ink)\n\tdraw_rect(Rect2(0, 0, VIEW.x, 82), Color("#ffffff"))
+	draw_rect(Rect2(0, 0, VIEW.x, 82), Color("#ffffff"))
 	draw_rect(Rect2(0, 0, VIEW.x, 3), Color("#34465c"))
 	draw_line(Vector2(0, 81), Vector2(VIEW.x, 81), edge, 1.0)
 	# Brand block.
@@ -2173,9 +2314,12 @@ func save_game() -> void:
 		if anomalies[i]["discovered"]:
 			found.append(i)
 	cfg.set_value("world", "found_anomalies", found)
+	cfg.set_value("world", "revealed_fog_cells", fog_revealed)
 	var err := cfg.save(SAVE_PATH)
 	if err == OK:
 		has_save = true
+		fog_discovery_dirty = false
+		fog_autosave_timer = 0.0
 	else:
 		notice = "Не удалось записать сохранение (код %d)." % err
 	queue_redraw()
@@ -2193,6 +2337,9 @@ func load_game() -> bool:
 	if saved_seed < 0:
 		return false
 	new_world(saved_seed)
+	var saved_fog: PackedByteArray = cfg.get_value("world", "revealed_fog_cells", PackedByteArray())
+	if saved_fog.size() == FOG_COLS * FOG_ROWS:
+		fog_revealed = saved_fog.duplicate()
 	if legacy_format:
 		# Older saves removed vertices and their incident faces. Rebuild the old
 		# excavation as grey, passable faces while keeping the new mesh intact.
