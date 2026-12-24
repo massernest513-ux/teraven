@@ -363,6 +363,12 @@ func _run() -> void:
 	game.queue_redraw()
 	await process_frame
 	await process_frame
+	if not _check(game.last_rendered_chunks > 0 and game.last_rendered_faces > 0, "terrain mesh chunks were not submitted to the renderer"):
+		quit(1)
+		return
+	if not _check(game.last_rendered_faces > game.last_rendered_chunks * 10, "terrain renderer did not batch faces into larger meshes"):
+		quit(1)
+		return
 	# Simulate a beta 1.1.3 save and verify that deleted vertices are migrated
 	# into retained grey faces without losing the player's economy or day.
 	var new_save_absolute: String = ProjectSettings.globalize_path(game.SAVE_PATH)
