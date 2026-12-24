@@ -36,7 +36,7 @@ func _run() -> void:
 	if not _check(game.title_art != null, "menu world preview fallback asset missing"):
 		quit(1)
 		return
-	var title_anim_before := game.anim
+	var title_anim_before: float = game.anim
 	game._process(0.5)
 	if not _check(is_equal_approx(game.anim, title_anim_before), "title menu world animation did not freeze"):
 		quit(1)
@@ -207,7 +207,7 @@ func _run() -> void:
 		if not game.faces[face_id]["mined"]:
 			affected.append(face_id)
 	var linked: Array = game.point_links[target].duplicate()
-	var original_link_count := game.point_links[target].size()
+	var original_link_count: int = game.point_links[target].size()
 	game.player = game.points[target]
 	game.mine_point(target)
 	if not _check(game.point_alive[target] != 0, "mining deleted a mesh vertex instead of recoloring its faces"):
@@ -217,7 +217,7 @@ func _run() -> void:
 		quit(1)
 		return
 	for face_id in affected:
-		if not _check(game.faces[face_id]["mined"], "an incident face was not recolored as mined"): 
+		if not _check(game.faces[face_id]["mined"], "an incident face was not recolored as mined"):
 			quit(1)
 			return
 		var mined_color: Color = game.mined_face_color(game.faces[face_id])
