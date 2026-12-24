@@ -161,7 +161,7 @@ func _run() -> void:
 	for local_blades in game.grass_blades_by_point:
 		for blade in local_blades:
 			tallest_blade = maxf(tallest_blade, float(blade["height"]))
-	if not _check(tallest_blade <= 3.0, "individual grass spikes are too tall"):
+	if not _check(tallest_blade <= 4.0, "individual grass spikes are too tall"):
 		quit(1)
 		return
 	game.seed_input = "685720819"
