@@ -56,7 +56,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.1.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.1.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
