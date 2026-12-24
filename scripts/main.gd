@@ -68,6 +68,7 @@ var deepest_depth := 0.0
 var tool_level := 1
 var day_number := 1
 var day_clock := 0.0
+var animation_time := 0.0
 
 var contract_kind := "ore"
 var contract_goal := 6
