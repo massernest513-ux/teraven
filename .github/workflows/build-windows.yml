@@ -69,21 +69,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.2.1 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.2.1')
+      - name: Publish TERAVEN beta 1.2.3 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.2.3')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.2.1
-          name: TERAVEN beta 1.2.1
+          tag_name: beta-1.2.3
+          name: TERAVEN beta 1.2.3
           body: |
-            **TERAVEN beta 1.2.1**
+            **TERAVEN beta 1.2.3**
 
-            Cave, character and environment overhaul. Version format:
+            Fix pass for atlas black/blue transparency, persistent tree roots and a slower, smoothly cross-faded day/night cycle. Version format:
             - First number: global changes.
             - Second number: small changes.
             - Third number: fixes to small changes.
 
-            Windows x64 build. Excavated faces remain in the triangulated world and turn into slate-grey, passable cave surfaces; underground backfill prevents openings from exposing the sky. Added animated explorer movement and digging, grounded tree checks, more detailed procedural tree crowns, sculpted grass blades, textured clouds, a static title tableau, and a redesigned field-instrument HUD.
+            Windows x64 build. Excavated faces remain in the triangulated world and turn into slate-grey, passable cave surfaces; underground backfill prevents openings from exposing the sky. Added animated explorer movement and digging, persistent tree roots, more detailed procedural tree crowns, sculpted grass blades, textured clouds, a static title tableau, and a redesigned field-instrument HUD.
           prerelease: true
           make_latest: false
           files: build/TERAVEN.exe
