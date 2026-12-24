@@ -1709,6 +1709,8 @@ func fog_cell_polygon(col: int, row: int) -> PackedVector2Array:
 	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
 	if x1 <= x0 or y1 <= y0:
 		return PackedVector2Array()
+	if y1 <= surface_y((x0 + x1) * 0.5) + 2.0:
+		return PackedVector2Array()
 	var poly := PackedVector2Array()
 	var phase := float(col) * 1.731 + float(row) * 2.417
 	for i in range(7):
@@ -1786,6 +1788,7 @@ func save_fog_discovery() -> void:
 	var cfg := ConfigFile.new()
 	var load_error := cfg.load(SAVE_PATH)
 	if load_error != OK:
+		fog_autosave_timer = 0.0
 		return
 	cfg.set_value("world", "revealed_fog_cells", fog_revealed)
 	if cfg.save(SAVE_PATH) == OK:
