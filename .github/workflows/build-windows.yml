@@ -5,28 +5,51 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   export:
-    runs-on: ubuntu-latest
+    name: Validate and export Windows build
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.3
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Godot
-        uses: chickensoftware/godot-ci@v1.5.0
-        with:
-          godot-version: "4.3"
-          export-templates: true
-      - name: Import project resources
-        run: godot --headless --editor --path . --quit
-      - name: Export Windows executable
-        run: godot --headless --path . --export-release "Windows Desktop" build/TERAVEN.exe
-      - name: Package executable
+
+      - name: Prepare Godot export templates
+        shell: bash
         run: |
-          mkdir -p dist
-          cp build/TERAVEN.exe dist/
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mkdir -p "$HOME/.config"
+          if [ -d /root/.config/godot ] && [ ! -d "$HOME/.config/godot" ]; then
+            cp -a /root/.config/godot "$HOME/.config/godot"
+          fi
+          if [ -d "/root/.local/share/godot/export_templates/4.3.stable" ]; then
+            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+          fi
+
+      - name: Import project and check editor load
+        shell: bash
+        run: godot --headless --editor --path . --quit
+
+      - name: Launch game scene for smoke test
+        shell: bash
+        run: godot --headless --path . --quit-after 3
+
+      - name: Export Windows executable
+        shell: bash
+        run: |
+          mkdir -p build dist
+          godot --headless --verbose --path . --export-release "Windows Desktop" build/TERAVEN.exe
+          test -s build/TERAVEN.exe
+          cp build/TERAVEN.exe dist/TERAVEN.exe
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: TERAVEN-Windows
           path: dist/TERAVEN.exe
+          if-no-files-found: error
           retention-days: 30
