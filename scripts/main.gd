@@ -1318,43 +1318,49 @@ func draw_surface() -> void:
 			turf_bottom = PackedVector2Array()
 	draw_turf_run(turf_top, turf_bottom)
 
-	# Individual tapered blades, not a thick rectangular green strip.
-	for i in range(first, last + 1):
-		if i >= grass_blades_by_point.size() or not surface_supported(surface[i].x):
-			continue
-		for blade in grass_blades_by_point[i]:
-			draw_grass_blade(blade)
+	if environment_atlas == null:
+		for i in range(first, last + 1):
+			if i < grass_blades_by_point.size() and surface_supported(surface[i].x):
+				for blade in grass_blades_by_point[i]:
+					draw_grass_blade(blade)
+		return
 
-	# Trees are rooted to live triangles. When their supporting soil is mined, they leave the scene.
+	# Draw the atlas roots and both trunk variants only while the root still has soil.
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
-		if p.x < camera.x - 100.0 or p.x > camera.x + VIEW.x + 100.0:
+		if p.x < camera.x - 130.0 or p.x > camera.x + VIEW.x + 130.0:
 			continue
 		if not tree_is_grounded(tree):
 			continue
-		var scale: float = tree["scale"]
-		var shade: float = tree["shade"]
-		var lean: float = tree["lean"]
-		var bark := Color("#49372f").lerp(Color("#856044"), shade * 0.28)
-		var leaf_dark := Color("#18372f").lerp(Color("#244d3b"), shade * 0.32)
-		var leaf_mid := Color("#28513d").lerp(Color("#477248"), shade * 0.42)
-		var leaf_light := Color("#6a824d").lerp(Color("#a2ad68"), shade * 0.30)
-		var top := p + Vector2(lean * 20.0 * scale, -65.0 * scale)
-		var trunk := PackedVector2Array([
-			p + Vector2(-3.0 * scale, 0.0), p + Vector2(-1.3 * scale, -57.0 * scale),
-			p + Vector2(2.0 * scale, -58.0 * scale), p + Vector2(4.0 * scale, 0.0),
-			p + Vector2(1.0 * scale, -1.0 * scale), p + Vector2(-0.8 * scale, -1.0 * scale)
-		])
-		draw_colored_polygon(trunk, bark)
-		draw_line(p + Vector2(-0.8 * scale, -7.0 * scale), top + Vector2(0.0, 0.0), alpha(Color("#c09a6d"), 0.52), 1.1 * scale)
-		draw_line(top + Vector2(-1.0 * scale, 0.0), top + Vector2(-17.0 * scale, -25.0 * scale), bark.darkened(0.12), 2.0 * scale)
-		draw_line(top + Vector2(1.0 * scale, -4.0 * scale), top + Vector2(18.0 * scale, -23.0 * scale), bark.darkened(0.12), 1.8 * scale)
-		draw_leaf_mass(top + Vector2(0.0, -11.0 * scale), 17.0 * scale, 14.0 * scale, leaf_dark, leaf_mid, leaf_light, int(tree["seed"]))
-		draw_leaf_mass(top + Vector2(-17.0 * scale, 4.0 * scale), 16.0 * scale, 13.0 * scale, leaf_dark, leaf_mid, leaf_light, int(tree["seed"]) + 7)
-		draw_leaf_mass(top + Vector2(17.0 * scale, 5.0 * scale), 17.0 * scale, 14.0 * scale, leaf_dark, leaf_mid, leaf_light, int(tree["seed"]) + 13)
-		draw_leaf_mass(top + Vector2(0.0, 17.0 * scale), 18.0 * scale, 13.0 * scale, leaf_dark, leaf_mid, leaf_light, int(tree["seed"]) + 19)
+		var scale: float = float(tree["scale"])
+		var trunk_variant := int(tree["trunk_variant"])
+		var root_region: Rect2 = ATLAS_ROOTS_A if trunk_variant == 0 else ATLAS_ROOTS_B
+		var trunk_region: Rect2 = ATLAS_TRUNK_A if trunk_variant == 0 else ATLAS_TRUNK_B
+		var root_rect := Rect2(p.x - 20.0 * scale, p.y - 0.5, 40.0 * scale, 29.0 * scale)
+		var trunk_rect := Rect2(p.x - 18.0 * scale, p.y - 82.0 * scale, 36.0 * scale, 83.0 * scale)
+		var crown_rect := Rect2(p.x - 59.0 * scale, p.y - 124.0 * scale, 118.0 * scale, 76.0 * scale)
+		draw_texture_rect_region(environment_atlas, root_rect, root_region, Color("#b49b7c"))
+		draw_texture_rect_region(environment_atlas, trunk_rect, trunk_region)
+		draw_texture_rect_region(environment_atlas, crown_rect, ATLAS_CROWN)
 
- 
+	# Back and front grass sprites are paired with slight offset and scale variation.
+	for patch in grass_patches:
+		var p: Vector2 = patch["pos"]
+		if p.x < camera.x - 65.0 or p.x > camera.x + VIEW.x + 65.0:
+			continue
+		if not surface_supported(p.x):
+			continue
+		var scale: float = float(patch["scale"])
+		var shift := 2.5 if int(patch["variant"]) == 0 else -2.5
+		var back_rect := Rect2(p.x - 22.0 * scale, p.y - 14.0 * scale, 44.0 * scale, 25.0 * scale)
+		var front_rect := Rect2(p.x - 18.0 * scale + shift, p.y - 18.0 * scale, 36.0 * scale, 22.0 * scale)
+		draw_texture_rect_region(environment_atlas, back_rect, ATLAS_GRASS_BACK)
+		if bool(patch["roots"]):
+			var root_region: Rect2 = ATLAS_ROOTS_A if int(patch["variant"]) == 0 else ATLAS_ROOTS_B
+			var root_rect := Rect2(p.x - 8.0 * scale, p.y + 1.0, 16.0 * scale, 18.0 * scale)
+			draw_texture_rect_region(environment_atlas, root_rect, root_region, Color("#b6a48c"))
+		draw_texture_rect_region(environment_atlas, front_rect, ATLAS_GRASS_FRONT)
+
 func mined_face_color(face: Dictionary) -> Color:
 	var depth := clampf(float(face["depth"]) / 3100.0, 0.0, 1.0)
 	var base := Color("#687276").lerp(Color("#343f44"), depth * 0.78)
@@ -1467,24 +1473,16 @@ func draw_underground_backdrop() -> void:
 	cave.append(Vector2(surface[last].x, WORLD_BOTTOM))
 	cave.append(Vector2(surface[first].x, WORLD_BOTTOM))
 	draw_colored_polygon(cave, Color("#253136"))
-	# Long, broken sediment seams give mined chambers depth instead of exposing the sky.
-	for layer in range(1, 17):
+	for layer in range(1, 9):
 		var seam := PackedVector2Array()
-		for i in range(first, last + 1, 3):
+		for i in range(first, last + 1, 8):
 			var x := surface[i].x
-			var depth := 30.0 + float(layer) * 54.0
+			var depth := 40.0 + float(layer) * 92.0
 			var wave := sin(x * 0.006 + float(layer) * 1.31) * 4.0 + sin(x * 0.018 - float(layer)) * 1.7
 			seam.append(Vector2(x, surface[i].y + depth + wave))
 		if seam.size() > 1:
 			var seam_color := Color("#637074") if layer % 3 == 0 else Color("#141f24")
-			draw_polyline(seam, alpha(seam_color, 0.14), 0.8 if layer % 3 == 0 else 0.55)
-	# Sparse stone glints are deterministic and remain still while the player is underground.
-	for i in range(26):
-		var x := camera.x + float(i) * 51.0 + 13.0
-		var y := camera.y + 90.0 + float((i * 47) % 520)
-		var glint := Color("#9ba6a1") if i % 4 == 0 else Color("#617074")
-		draw_line(Vector2(x, y), Vector2(x + 2.5, y - 1.2), alpha(glint, 0.12), 0.7)
-
+			draw_polyline(seam, alpha(seam_color, 0.13), 0.75 if layer % 3 == 0 else 0.5)
 
 func draw_towns(animate_people: bool = true) -> void:
 	for town in towns:
