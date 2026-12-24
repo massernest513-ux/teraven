@@ -315,6 +315,11 @@ func _run() -> void:
 			affected.append(face_id)
 	var linked: Array = game.point_links[target].duplicate()
 	var original_link_count: int = game.point_links[target].size()
+	var tree_root_x: float = game.points[target].x
+	var anchored_tree := {"pos": Vector2(tree_root_x, game.surface_y(tree_root_x))}
+	if not _check(game.tree_is_grounded(anchored_tree), "tree root anchor was not initialized"):
+		quit(1)
+		return
 	game.player = game.points[target]
 	game.mine_point(target)
 	if not _check(game.point_alive[target] != 0, "mining deleted a mesh vertex instead of recoloring its faces"):
@@ -324,14 +329,6 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.tree_is_grounded(anchored_tree), "tree disappeared when soil beneath its anchored root was mined"):
-		quit(1)
-		return
-	if not _check(game.tree_is_grounded(anchored_tree), "tree disappeared when soil beneath its anchored root was mined"):
-		quit(1)
-		return
-	var tree_root_x: float = game.surface[120].x
-	var anchored_tree := {"pos": Vector2(tree_root_x, game.surface_y(tree_root_x))}
-	if not _check(game.tree_is_grounded(anchored_tree), "tree root anchor was not initialized"):
 		quit(1)
 		return
 	for face_id in affected:
