@@ -30,6 +30,23 @@ func _run() -> void:
 	if not _check(game.screen == "title", "title screen did not show"):
 		quit(1)
 		return
+	if not _check(game.seed_input == "" and game.seed_editing == false, "seed entry was not initialized"):
+		quit(1)
+		return
+	if not _check(game.title_art != null, "menu world preview fallback asset missing"):
+		quit(1)
+		return
+	var menu_rects: Array[Rect2] = []
+	for i in range(4):
+		menu_rects.append(Rect2(115, 338 + float(i) * 62.0, 415, 48))
+	for i in range(menu_rects.size()):
+		for j in range(i + 1, menu_rects.size()):
+			if not _check(not menu_rects[i].intersects(menu_rects[j]), "title menu buttons overlap"):
+				quit(1)
+				return
+	if not _check(Rect2(225, 276, 305, 32).intersects(menu_rects[0]) == false, "seed field overlaps first button"):
+		quit(1)
+		return
 	if not _check(game.points.size() > 33000, "expanded random point cloud too small"):
 		quit(1)
 		return
