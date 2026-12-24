@@ -1,5 +1,11 @@
 # TERAVEN beta 1.1.2
 
+
+## Project note
+
+**TERAVEN is a vibe-coded indie game project.** It is developed collaboratively with AI assistance: AI tools help implement code, prototypes, procedural systems, and debugging, while the project direction, gameplay ideas, design decisions, and creative vision are driven by the human developer.
+
+
 TERAVEN is a procedural 2D side-view exploration and excavation game. The world is wider and deeper, and its underground geology is a dense Delaunay triangulation of randomly placed points.
 
 ## Visuals and geology
