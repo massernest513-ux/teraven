@@ -1,9 +1,9 @@
 config_version=5
 
 [application]
-config/name="TERAVEN beta 1.1.4"
+config/name="TERAVEN beta 1.2.1"
 config/description="A procedural side-view world with dense, irregular triangular geology."
-config/version="1.1.4"
+config/version="1.2.1"
 config/icon="res://assets/teraven_icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
