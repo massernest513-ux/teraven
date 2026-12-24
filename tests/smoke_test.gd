@@ -179,7 +179,7 @@ func _run() -> void:
 	game.coyote_time = game.COYOTE_DURATION
 	game.jump_buffer_time = game.JUMP_BUFFER_DURATION
 	game.velocity = Vector2.ZERO
-	game.player = Vector2(jump_x + 60.0, game.surface_y(jump_x + 60.0) + 60.0)
+	game.player = Vector2(jump_x + 60.0, game.surface_y(jump_x + 60.0) - float(game.PLAYER_H - 1) - 4.0)
 	game._physics(1.0 / 60.0)
 	if not _check(game.velocity.y < -game.JUMP * 0.8, "coyote-time jump did not trigger"):
 		quit(1)
