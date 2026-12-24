@@ -1,4 +1,4 @@
-# TERAVEN beta 1.2.3
+# TERAVEN beta 1.3.1
 
 
 ## Project note
@@ -50,12 +50,12 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 
 ## Validation
 
-The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, grass patches and chunk-mesh coverage, verifies persistent tree roots and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
+The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, grass patches and chunk-mesh coverage, verifies persistent tree roots, the non-circular exploratory fog veil and permanent fog discovery across save/load, and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
 
 
 ## Versioning
 
-Current version: **beta 1.2.3**
+Current version: **beta 1.3.1**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -63,6 +63,14 @@ Current version: **beta 1.2.3**
 
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
+
+## beta 1.3.1
+
+- Added an underground fog-of-war veil made from irregular, flowing polygon sheets and drifting ribbon shapes rather than circles.
+- Fog clears permanently in nearby world regions as the explorer approaches. Discovered cells are saved and restored; discovery is also written incrementally so exploration is not lost between manual saves.
+- Fog is clipped to the actual ground boundary, stays below the surface and is rendered as a subtle cool mist over unexplored earth.
+- Fixed the preceding light-HUD syntax issue and retained the compact white panels with dark blue-grey outlines.
+- Updated the project and Windows executable metadata to beta 1.3.1.
 
 ## beta 1.2.3
 
