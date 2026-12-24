@@ -418,7 +418,7 @@ func _run() -> void:
 	if not _check(game.fog_revealed[distant_fog_id] == 0, "fog was removed outside the explorer's discovery radius"):
 		quit(1)
 		return
-	if not _check(game.fog_cell_polygon(fog_col, fog_row).size() >= 10, "fog veil was not generated as an irregular flowing shape"):
+	if not _check(game.fog_ribbon_path(fog_col, fog_row, 0).size() >= 8, "fog veil was not generated as an irregular flowing ribbon"):
 		quit(1)
 		return
 
@@ -428,6 +428,12 @@ func _run() -> void:
 		quit(1)
 		return
 	if not _check(game.point_alive[target] != 0 and game.faces[persistent_face]["mined"], "mined face state or mesh topology was not restored"):
+		quit(1)
+		return
+	if not _check(game.fog_revealed[nearby_fog_id] == 1, "discovered fog cell was not restored from the save"):
+		quit(1)
+		return
+	if not _check(game.fog_revealed[distant_fog_id] == 0, "unexplored fog was incorrectly cleared by save/load"):
 		quit(1)
 		return
 	var mined_center: Vector2 = game.faces[persistent_face]["center"]
