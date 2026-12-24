@@ -2124,6 +2124,7 @@ func save_game() -> void:
 	cfg.set_value("game", "drill_level", drill_level)
 	cfg.set_value("game", "day", day)
 	cfg.set_value("game", "day_clock", day_clock)
+	cfg.set_value("game", "clock_length", DAY_LENGTH)
 	cfg.set_value("game", "contract_type", contract_type)
 	cfg.set_value("game", "contract_goal", contract_goal)
 	cfg.set_value("game", "contract_progress", contract_progress)
@@ -2195,7 +2196,8 @@ func load_game() -> bool:
 	completed = bool(cfg.get_value("game", "completed", relics >= 8))
 	drill_level = clampi(int(cfg.get_value("game", "drill_level", 1)), 1, 3)
 	day = maxi(1, int(cfg.get_value("game", "day", 1)))
-	day_clock = float(cfg.get_value("game", "day_clock", 0.0))
+	var saved_clock_length := maxf(1.0, float(cfg.get_value("game", "clock_length", 100.0)))
+	day_clock = float(cfg.get_value("game", "day_clock", 0.0)) * DAY_LENGTH / saved_clock_length
 	update_sky_gradient()
 	contract_type = String(cfg.get_value("game", "contract_type", "ore"))
 	contract_goal = int(cfg.get_value("game", "contract_goal", 6))
