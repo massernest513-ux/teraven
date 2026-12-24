@@ -1,41 +1,43 @@
-# TERAVEN
+# TERAVEN 2.0
 
-TERAVEN is an original 2D valley exploration and resource-trading game made with Godot 4.3. All scenery, characters, settlements, terrain, icons, menus, and sound effects are original project assets or generated in code.
+TERAVEN is now a **2D side-view excavation game**. The player stands on rolling hills and digs downward through a connected underground mesh. The earth is made from irregular triangular rock polygons, not square blocks and not a top-down map.
 
-## Included in this build
+## The world
 
-- Custom title screen, pause menu, controls screen, app icon, and title illustration.
-- Procedural triangulated valleys with a mountain rim, forest groves, paths, and distinct terrain colors.
-- 3–5 settlements, 2–5 houses in each, and named villagers you can talk to.
-- 68 finite ore and oil deposits and 8 animated anomalies.
-- Character movement using WASD/arrow keys or right-click destination movement.
-- Mining, anomaly research, trade, delivery contracts, drill upgrades, and a day-based market.
-- A clear campaign ending after discovering all eight anomalies, with a final reward and replay option.
-- Autosave and manual save/continue.
-- Full-screen toggle and synthesized original sound effects.
+- A smooth, gently rolling surface line with grass, trees, and small settlements.
+- A deep underground cross-section built from thousands of shared-vertex triangles.
+- Vertices are slightly displaced and triangle diagonals vary, so every rock face is imperfect rather than a perfect grid.
+- Shallow soil, harder stone, and deep rock use different color layers and drill requirements.
+- Every triangle can be removed individually. Mining opens actual gaps in the mesh, allowing the player to fall and explore lower layers.
+- Ore and oil seams are embedded in individual terrain polygons. Eight anomalies glow from deep underground.
 
-## Кампания и управление
+## Gameplay
 
-Основная цель — найти все восемь аномалий и пробудить сердце долины. По пути добывай ресурсы, выполняй контракты, торгуй, улучшай бур и разговаривай с жителями. После финала можно сразу начать новую экспедицию.
+- Walk left and right, jump across gaps, select triangles, and dig them out one by one.
+- Mine ore and oil, bring resources back to surface settlements, and sell them.
+- Upgrade the drill to break harder underground layers.
+- Talk to villagers, fulfil delivery contracts, and discover eight anomalies to complete the expedition.
+- The camera follows the player as they descend underground.
+- Autosave stores the seed, inventory, player position, discovered anomalies, and the exact list of excavated triangles.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| WASD / arrows | Move |
-| Right mouse | Walk to a location |
-| E | Extract a nearby deposit |
-| F | Research a nearby anomaly |
-| T | Trade while near a settlement |
-| U | Upgrade the drill while near a settlement |
-| C | Talk to a nearby resident |
+| A / D or arrows | Walk left and right |
+| Space | Jump |
+| Left mouse | Select / dig a nearby triangle |
+| E | Dig the selected triangle |
+| Right mouse | Walk along the surface |
+| F | Scan a nearby anomaly |
+| T | Trade at a surface settlement |
+| U | Upgrade the drill at a settlement |
+| C | Talk to a villager |
 | F1 | Generate a new valley |
 | F5 | Save |
-| Esc | Pause / resume |
-| F11 | Full-screen toggle |
+| Esc | Pause |
+| F11 | Full-screen |
 
-## Build and verification
+## Build validation
 
-The Windows workflow imports the project, checks that the game script and visual resources load, runs gameplay smoke tests, launches the main scene headlessly, rejects Godot script/parser errors, and only then exports the Windows executable.
-
-Open **Actions** in GitHub and download the **TERAVEN-Windows** artifact from the latest successful run.
+The Windows workflow imports the project, rejects GDScript errors, verifies the custom icon and side-view artwork, validates the irregular triangle mesh, mines actual terrain polygons, checks ore/oil rewards, completes the anomaly campaign, verifies that removed triangles survive saving/loading, launches the main scene, and then exports the Windows executable.

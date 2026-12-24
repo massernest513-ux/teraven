@@ -30,14 +30,14 @@ jobs:
             cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
           fi
 
-      - name: Import project and reject script errors
+      - name: Import side-view project and reject script errors
         shell: bash
         run: |
           set -euo pipefail
           godot --headless --editor --path . --quit 2>&1 | tee /tmp/teraven-import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/teraven-import.log; then exit 1; fi
 
-      - name: Run gameplay and graphics smoke tests
+      - name: Run side-view excavation smoke tests
         shell: bash
         run: |
           set -euo pipefail
