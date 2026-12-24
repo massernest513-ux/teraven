@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.2.1"
+const VERSION_LABEL := "BETA 1.2.2"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -16,7 +16,14 @@ const PLAYER_W := 6.5
 const PLAYER_H := 17.0
 const SPEED := 220.0
 const GRAVITY := 1120.0
-const JUMP := 390.0
+const JUMP := 430.0
+const JUMP_BUFFER_DURATION := 0.16
+const COYOTE_DURATION := 0.12
+const CAMERA_PLAYER_SCREEN_Y := 428.0
+const CAMERA_TOP_LIMIT := -260.0
+const DAY_LENGTH := 100.0
+const SURFACE_STEP_UP_LIMIT := 12.0
+const CAVE_STEP_UP_LIMIT := 8.0
 const SAVE_PATH := "user://teraven_beta_114_save.cfg"
 const LEGACY_SAVE_PATH := "user://teraven_beta_112_save.cfg"
 const NO_TARGET := -10000.0
@@ -72,6 +79,8 @@ var terrain_canvas_material: CanvasItemMaterial
 var environment_atlas: Texture2D
 var atlas_keyed_pixel_count := 0
 var sky_gradient_texture: Texture2D
+var sky_gradient_textures: Array = []
+var sky_phase_index := -1
 var last_rendered_chunks := 0
 var last_rendered_faces := 0
 var draw_stamp := 0
@@ -90,6 +99,8 @@ var anomalies: Array = []
 var player := Vector2(1200.0, 170.0)
 var velocity := Vector2.ZERO
 var grounded := false
+var jump_buffer_time := 0.0
+var coyote_time := 0.0
 var camera := Vector2.ZERO
 var move_target := NO_TARGET
 var selected_point := -1
@@ -160,18 +171,71 @@ func prepare_environment_art() -> void:
 						atlas_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
 						atlas_keyed_pixel_count += 1
 			environment_atlas = ImageTexture.create_from_image(atlas_image)
-	var sky_image := Image.create(1, 64, false, Image.FORMAT_RGBA8)
-	var sky_top := Color("#172a38")
-	var sky_mid := Color("#52616b")
-	var sky_low := Color("#b17e70")
-	for y in range(64):
-		var t := float(y) / 63.0
-		var color := sky_top.lerp(sky_mid, clampf(t / 0.58, 0.0, 1.0))
-		if t > 0.58:
-			color = sky_mid.lerp(sky_low, (t - 0.58) / 0.42)
-		sky_image.set_pixel(0, y, color)
-	sky_gradient_texture = ImageTexture.create_from_image(sky_image)
+	sky_gradient_textures.clear()
+	for i in range(32):
+		var palette := sky_palette_for_phase(float(i) / 32.0)
+		var sky_image := Image.create(1, 64, false, Image.FORMAT_RGBA8)
+		for y in range(64):
+			var t := float(y) / 63.0
+			var color: Color = palette[0].lerp(palette[1], clampf(t / 0.58, 0.0, 1.0))
+			if t > 0.58:
+				color = palette[1].lerp(palette[2], (t - 0.58) / 0.42)
+			sky_image.set_pixel(0, y, color)
+		sky_gradient_textures.append(ImageTexture.create_from_image(sky_image))
+	sky_phase_index = -1
+	update_sky_gradient()
 
+
+func sky_palette_for_phase(phase: float) -> Array:
+	var stops: Array = [
+		{"t": 0.0, "top": Color("#26364c"), "mid": Color("#786879"), "low": Color("#d99b80")},
+		{"t": 0.18, "top": Color("#42677e"), "mid": Color("#9bb9bb"), "low": Color("#efd0a5")},
+		{"t": 0.48, "top": Color("#42677e"), "mid": Color("#9bb9bb"), "low": Color("#efd0a5")},
+		{"t": 0.64, "top": Color("#40364e"), "mid": Color("#9d606d"), "low": Color("#e49b6e")},
+		{"t": 0.80, "top": Color("#091322"), "mid": Color("#1c2b43"), "low": Color("#354253")},
+		{"t": 0.94, "top": Color("#091322"), "mid": Color("#1c2b43"), "low": Color("#354253")},
+		{"t": 1.0, "top": Color("#26364c"), "mid": Color("#786879"), "low": Color("#d99b80")}
+	]
+	var index := stops.size() - 2
+	for i in range(stops.size() - 1):
+		if phase >= float(stops[i]["t"]) and phase <= float(stops[i + 1]["t"]):
+			index = i
+			break
+	var a: Dictionary = stops[index]
+	var b: Dictionary = stops[index + 1]
+	var weight := clampf((phase - float(a["t"])) / maxf(0.001, float(b["t"]) - float(a["t"])), 0.0, 1.0)
+	weight = weight * weight * (3.0 - 2.0 * weight)
+	return [
+		(a["top"] as Color).lerp(b["top"], weight),
+		(a["mid"] as Color).lerp(b["mid"], weight),
+		(a["low"] as Color).lerp(b["low"], weight)
+	]
+
+
+func update_sky_gradient() -> void:
+	if sky_gradient_textures.is_empty():
+		return
+	var phase := fposmod(day_clock, DAY_LENGTH) / DAY_LENGTH
+	var next_index := clampi(int(floor(phase * float(sky_gradient_textures.size()))), 0, sky_gradient_textures.size() - 1)
+	if next_index != sky_phase_index:
+		sky_phase_index = next_index
+		sky_gradient_texture = sky_gradient_textures[sky_phase_index]
+
+
+func daylight_strength() -> float:
+	var phase := fposmod(day_clock, DAY_LENGTH) / DAY_LENGTH
+	if phase < 0.18:
+		var dawn := phase / 0.18
+		return lerpf(0.18, 1.0, dawn * dawn * (3.0 - 2.0 * dawn))
+	if phase < 0.50:
+		return 1.0
+	if phase < 0.64:
+		return lerpf(1.0, 0.30, (phase - 0.50) / 0.14)
+	if phase < 0.80:
+		return lerpf(0.30, 0.0, (phase - 0.64) / 0.16)
+	if phase < 0.94:
+		return 0.0
+	return lerpf(0.0, 0.18, (phase - 0.94) / 0.06)
 
 func _on_resize() -> void:
 	queue_redraw()
@@ -189,17 +253,18 @@ func toggle_fullscreen() -> void:
 
 
 func _process(delta: float) -> void:
-	# The title scene is a still illustration. Gameplay clocks only advance in an expedition.
 	if screen != "game":
 		return
 	anim += delta
 	dig_timer = maxf(0.0, dig_timer - delta)
+	jump_buffer_time = maxf(0.0, jump_buffer_time - delta)
 	day_clock += delta
-	if day_clock >= 100.0:
-		day_clock -= 100.0
+	while day_clock >= DAY_LENGTH:
+		day_clock -= DAY_LENGTH
 		day += 1
 		notice = "День %d. Цены на рынке обновились." % day
 		save_game()
+	update_sky_gradient()
 	var mouse_world := get_viewport().get_mouse_position() + camera
 	var aim_delta := mouse_world - (player + Vector2(0.0, -9.0))
 	if aim_delta.length_squared() > 4.0:
@@ -224,25 +289,49 @@ func _process(delta: float) -> void:
 			velocity.x = signf(dx) * speed
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
-	var moving := grounded and absf(velocity.x) > 8.0
-	walk_weight = move_toward(walk_weight, 1.0 if moving else 0.0, delta * 8.0)
-	if moving:
-		walk_phase += delta * (7.0 + absf(velocity.x) * 0.035)
 	_physics(delta)
+	var moving := grounded and absf(velocity.x) > 10.0 and absf(velocity.y) < 18.0
+	walk_weight = move_toward(walk_weight, 1.0 if moving else 0.0, delta * 5.5)
+	if moving:
+		walk_phase += delta * clampf(absf(velocity.x) * 0.028, 2.2, 6.8)
 	player.x = clampf(player.x, PLAYER_W, WORLD_W - PLAYER_W)
 	player.y = clampf(player.y, 100.0, WORLD_BOTTOM)
 	deepest = maxf(deepest, maxf(0.0, player.y - surface_y(player.x)))
-	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
-	camera.y = clampf(player.y - 400.0, 0.0, WORLD_BOTTOM - VIEW.y + 100.0)
+	update_camera()
 	queue_redraw()
 
+
+func update_camera() -> void:
+	camera.x = clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x)
+	camera.y = clampf(player.y - CAMERA_PLAYER_SCREEN_Y, CAMERA_TOP_LIMIT, WORLD_BOTTOM - VIEW.y + 100.0)
+
+func ground_contact_probe(p: Vector2) -> bool:
+	var surface_feet_y := surface_y(p.x) - float(PLAYER_H - 1)
+	if surface_supported(p.x) and absf(p.y - surface_feet_y) <= 3.5:
+		return true
+	var probe_y := p.y + PLAYER_H + 1.8
+	for offset in [-PLAYER_W * 0.62, 0.0, PLAYER_W * 0.62]:
+		if solid_at(Vector2(p.x + offset, probe_y)):
+			return true
+	return false
+
+
 func _physics(delta: float) -> void:
+	var jump_started := false
+	var can_jump := grounded or coyote_time > 0.0 or ground_contact_probe(player)
+	if jump_buffer_time > 0.0 and can_jump:
+		velocity.y = -JUMP
+		player.y -= 2.5
+		grounded = false
+		coyote_time = 0.0
+		jump_buffer_time = 0.0
+		jump_started = true
+
 	var horizontal_delta := velocity.x * delta
 	var current_ground_y := surface_y(player.x) - float(PLAYER_H - 1)
-	var surface_contact := surface_supported(player.x) and absf(player.y - current_ground_y) <= 8.0
+	var surface_contact := velocity.y >= 0.0 and surface_supported(player.x) and absf(player.y - current_ground_y) <= 8.0
 	if absf(horizontal_delta) > 0.001:
 		if surface_contact:
-			# Short substeps keep the feet attached to any continuous hillside.
 			var steps := maxi(1, int(ceil(absf(horizontal_delta) / 1.5)))
 			var step_delta := horizontal_delta / float(steps)
 			for step_index in range(steps):
@@ -250,7 +339,11 @@ func _physics(delta: float) -> void:
 				if surface_supported(sample_x):
 					var sample_ground_y := surface_y(sample_x) - float(PLAYER_H - 1)
 					var vertical_change := sample_ground_y - player.y
-					if vertical_change > 24.0:
+					if vertical_change < -SURFACE_STEP_UP_LIMIT:
+						velocity.x = 0.0
+						move_target = NO_TARGET
+						break
+					if vertical_change > 26.0:
 						player.x = sample_x
 						grounded = false
 						break
@@ -259,40 +352,63 @@ func _physics(delta: float) -> void:
 					velocity.y = 0.0
 					grounded = true
 				else:
-					if body_solid(Vector2(sample_x, player.y)):
+					var candidate := Vector2(sample_x, player.y)
+					if body_solid(candidate):
 						velocity.x = 0.0
 						move_target = NO_TARGET
 						break
 					player.x = sample_x
 					grounded = false
 		else:
-			var next_x := clampf(player.x + horizontal_delta, PLAYER_W, WORLD_W - PLAYER_W)
-			if not body_solid(Vector2(next_x, player.y)):
-				player.x = next_x
-			else:
-				velocity.x = 0.0
-				move_target = NO_TARGET
+			var steps := maxi(1, int(ceil(absf(horizontal_delta) / 1.75)))
+			var step_delta := horizontal_delta / float(steps)
+			for step_index in range(steps):
+				var candidate := Vector2(player.x + step_delta, player.y)
+				if body_solid(candidate):
+					var stepped := false
+					if grounded or ground_contact_probe(player):
+						for lift in [2.0, 4.0, 6.0, CAVE_STEP_UP_LIMIT]:
+							var raised := Vector2(candidate.x, player.y - lift)
+							if not body_solid(raised) and ground_contact_probe(raised):
+								player = raised
+								stepped = true
+								break
+					if not stepped:
+						velocity.x = 0.0
+						move_target = NO_TARGET
+						break
+				else:
+					player = candidate
+
 	var target_ground_y := surface_y(player.x) - float(PLAYER_H - 1)
-	if surface_supported(player.x) and absf(player.y - target_ground_y) <= 8.0:
+	if not jump_started and velocity.y >= 0.0 and surface_supported(player.x) and absf(player.y - target_ground_y) <= 8.0:
 		player.y = target_ground_y
+		velocity.y = 0.0
+		grounded = true
+	elif not jump_started and velocity.y >= 0.0 and ground_contact_probe(player):
 		velocity.y = 0.0
 		grounded = true
 	else:
 		velocity.y = minf(velocity.y + GRAVITY * delta, 720.0)
-		var next_y := player.y + velocity.y * delta
-		if body_solid(Vector2(player.x, next_y)):
-			if velocity.y > 0.0:
-				var settle_y := next_y
-				var safety := 0
-				while settle_y > player.y and body_solid(Vector2(player.x, settle_y)) and safety < 40:
-					settle_y -= 1.0
-					safety += 1
-				player.y = settle_y
-				grounded = true
+		var vertical_delta := velocity.y * delta
+		var vertical_steps := maxi(1, int(ceil(absf(vertical_delta) / 1.25)))
+		var vertical_step := vertical_delta / float(vertical_steps)
+		grounded = false
+		for step_index in range(vertical_steps):
+			var candidate := Vector2(player.x, player.y + vertical_step)
+			if body_solid(candidate):
+				if vertical_step > 0.0:
+					grounded = true
+				velocity.y = 0.0
+				break
+			player = candidate
+		if not grounded and velocity.y >= 0.0 and ground_contact_probe(player):
+			grounded = true
 			velocity.y = 0.0
-		else:
-			player.y = next_y
-			grounded = false
+	if grounded:
+		coyote_time = COYOTE_DURATION
+	else:
+		coyote_time = maxf(0.0, coyote_time - delta)
 
 func new_world(forced_seed: int = -1) -> void:
 	if forced_seed < 0:
