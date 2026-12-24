@@ -66,9 +66,9 @@ The version is displayed in the main menu and the in-game HUD, and is embedded i
 
 ## beta 1.3.1
 
-- Added an underground fog-of-war veil made from irregular, flowing polygon sheets and drifting ribbon shapes rather than circles.
+- Added an underground fog-of-war veil made from layered, irregular drifting ribbon strokes rather than circles or polygon fills.
 - Fog clears permanently in nearby world regions as the explorer approaches. Discovered cells are saved and restored; discovery is also written incrementally so exploration is not lost between manual saves.
-- Fog is clipped to the actual ground boundary, stays below the surface and is rendered as a subtle cool mist over unexplored earth.
+- Fog is clipped to the actual ground boundary, stays below the surface and is rendered as a subtle cool mist over unexplored earth. Smooth polyline ribbons avoid unstable polygon triangulation.
 - Fixed the preceding light-HUD syntax issue and retained the compact white panels with dark blue-grey outlines.
 - Updated the project and Windows executable metadata to beta 1.3.1.
 
