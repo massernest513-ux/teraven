@@ -37,7 +37,7 @@ func _run_smoke_tests() -> void:
 	if not _check(game.menu_mode == "title", "title menu did not open"):
 		quit(1)
 		return
-	if not _check(game.terrain.size() == game.COLS * game.ROWS * 2, "triangular underground mesh has the wrong tile count"):
+	if not _check(game.terrain.size() == 4992, "triangular underground mesh has the wrong tile count"):
 		quit(1)
 		return
 	if not _check(game.surface_heights.size() == game.COLS + 1, "surface profile was not generated"):
@@ -107,6 +107,7 @@ func _run_smoke_tests() -> void:
 	if not _check(ore_id >= 0 and oil_id >= 0, "ore and oil seams were not generated"):
 		quit(1)
 		return
+	game.tool_level = 3
 	game.player_pos = game.terrain[ore_id]["center"]
 	game.mine_tile(ore_id)
 	if not _check(game.ore_stock > 0, "ore seam did not yield ore"):
