@@ -170,8 +170,8 @@ func prepare_environment_art() -> void:
 			for y in range(atlas_image.get_height()):
 				for x in range(atlas_image.get_width()):
 					var pixel := atlas_image.get_pixel(x, y)
-					var blue_background := pixel.b > 0.72 and (pixel.b - maxf(pixel.r, pixel.g)) > 0.34
-					var black_background := maxf(pixel.r, maxf(pixel.g, pixel.b)) < 0.045
+					var blue_background := atlas_image_pixel_is_background(pixel) and pixel.b > 0.72
+					var black_background := atlas_image_pixel_is_background(pixel) and not blue_background
 					if blue_background or black_background:
 						atlas_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
 						if blue_background:
@@ -192,6 +192,12 @@ func prepare_environment_art() -> void:
 		sky_gradient_textures.append(ImageTexture.create_from_image(sky_image))
 	sky_phase_index = -1
 	update_sky_gradient()
+
+
+func atlas_image_pixel_is_background(pixel: Color) -> bool:
+	var blue_background := pixel.b > 0.72 and (pixel.b - maxf(pixel.r, pixel.g)) > 0.34
+	var black_background := maxf(pixel.r, maxf(pixel.g, pixel.b)) < 0.045
+	return blue_background or black_background
 
 
 func sky_palette_for_phase(phase: float) -> Array:
