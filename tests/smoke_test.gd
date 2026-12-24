@@ -312,12 +312,41 @@ func _run() -> void:
 	game.queue_redraw()
 	await process_frame
 	await process_frame
+	# Simulate a beta 1.1.3 save and verify that deleted vertices are migrated
+	# into retained grey faces without losing the player's economy or day.
+	var new_save_absolute: String = ProjectSettings.globalize_path(game.SAVE_PATH)
+	if FileAccess.file_exists(game.SAVE_PATH):
+		DirAccess.remove_absolute(new_save_absolute)
+	var legacy_cfg := ConfigFile.new()
+	legacy_cfg.set_value("game", "seed", game.seed_value)
+	legacy_cfg.set_value("game", "credits", 77)
+	legacy_cfg.set_value("game", "ore", 13)
+	legacy_cfg.set_value("game", "day", 4)
+	legacy_cfg.set_value("world", "removed_points", PackedInt32Array([target]))
+	legacy_cfg.set_value("player", "position", game.points[target])
+	var legacy_save_error: int = legacy_cfg.save(game.LEGACY_SAVE_PATH)
+	if not _check(legacy_save_error == OK, "legacy save fixture could not be written"):
+		quit(1)
+		return
+	if not _check(game.load_game(), "legacy beta 1.1.3 save could not be migrated"):
+		quit(1)
+		return
+	if not _check(game.point_alive[target] != 0 and game.credits == 77 and game.ore == 13 and game.day == 4, "legacy migration lost player progress or mesh vertices"):
+		quit(1)
+		return
+	for face_id in game.point_faces[target]:
+		if not _check(game.faces[face_id]["mined"], "legacy removed vertex did not become a mined cave face"):
+			quit(1)
+			return
+	if not _check(FileAccess.file_exists(game.SAVE_PATH), "legacy save was not rewritten in the new format"):
+		quit(1)
+		return
 	game.start_game()
 	if not _check(game.screen == "game" and game.dug_faces == 0, "new expedition did not reset excavation"):
 		quit(1)
 		return
 
-	print("TERAVEN CAVE GEOLOGY, MINED-FACE PERSISTENCE AND ANIMATION TESTS PASSED")
+	print("TERAVEN CAVE GEOLOGY, SAVE MIGRATION, TREE SUPPORT AND ANIMATION TESTS PASSED")
 	game.queue_free()
 	await process_frame
 	quit(0)
