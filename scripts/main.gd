@@ -804,6 +804,7 @@ func mark_point_geometry_mined(point_id: int) -> Array:
 		if not face["mined"]:
 			face["mined"] = true
 			faces[face_id] = face
+			mark_render_chunk_dirty(face_id)
 			affected.append(face_id)
 	# Keep every vertex, edge and triangle in the mesh. Mined faces become passable,
 	# slate-grey cave surfaces instead of disappearing and exposing the sky.
@@ -929,6 +930,8 @@ func mine_point(point_id: int) -> void:
 		var face: Dictionary = faces[face_id]
 		face["mined"] = true
 		faces[face_id] = face
+		mark_render_chunk_dirty(face_id)
+	rebuild_dirty_render_chunks()
 	dug_faces += mined_count
 	dig_timer = 0.32
 	selected_point = -1
@@ -2003,6 +2006,8 @@ func load_game() -> bool:
 				var face: Dictionary = faces[face_id]
 				face["mined"] = true
 				faces[face_id] = face
+				mark_render_chunk_dirty(face_id)
+	rebuild_dirty_render_chunks()
 	# Exposed anomaly state can be reconstructed from excavated anomaly faces.
 	for i in range(anomalies.size()):
 		var anomaly_face: int = anomalies[i]["face_id"]
