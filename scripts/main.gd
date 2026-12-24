@@ -745,18 +745,14 @@ func world_click(screen_pos: Vector2) -> void:
 			move_target = float(town["pos"].x)
 			notice = "%s · дома: %d · жители: %d." % [town["name"], town["houses"], town["people"].size()]
 			return
-	var id := nearest_point(world_pos, 92.0)
+
+	# Mouse click and E use exactly the same rule: remove the closest live point to the player.
+	var id := nearest_point(player, 104.0 + float(drill_level - 1) * 16.0)
 	if id >= 0:
 		selected_point = id
-		var depth := maxf(0.0, points[id].y - surface_y(points[id].x))
-		notice = "Вершина сетки · глубина %.0f м · E или ЛКМ — удалить точку и её связи." % depth
-		if player.distance_to(points[id]) <= 104.0 + float(drill_level - 1) * 16.0:
-			mine_point(id)
-		else:
-			move_target = clampf(points[id].x, 30.0, WORLD_W - 30.0)
-		return
-	move_target = clampf(world_pos.x, 30.0, WORLD_W - 30.0)
-	notice = "Иди по поверхности. Выбирай точки сетки под ногами, чтобы копать."
+		mine_point(id)
+	else:
+		notice = "Рядом нет доступной вершины земли. Подойди ближе к грунту."
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -902,11 +898,19 @@ func draw_terrain() -> void:
 
 
 func draw_surface() -> void:
-	var line := PackedVector2Array()
-	for p in surface:
-		line.append(p + Vector2(0, -1))
-	draw_polyline(line, Color("#263f35"), 8.0)
-	draw_polyline(line, Color("#81945e"), 4.0)
+	# The visible grass lip follows the same top-edge vertices as the mesh.
+	# When a surface vertex is mined, its grass segments disappear too.
+	for i in range(surface.size() - 1):
+		if i >= point_alive.size() - 1:
+			break
+		if point_alive[i] == 0 or point_alive[i + 1] == 0:
+			continue
+		if not point_links[i].has(i + 1):
+			continue
+		var a: Vector2 = surface[i] + Vector2(0.0, -1.0)
+		var b: Vector2 = surface[i + 1] + Vector2(0.0, -1.0)
+		draw_line(a, b, Color("#263f35"), 8.0)
+		draw_line(a, b, Color("#81945e"), 4.0)
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
 		var scale: float = tree["scale"]
@@ -1251,6 +1255,11 @@ func load_game() -> bool:
 	for id in removed:
 		if id >= 0 and id < point_alive.size() and point_alive[id] != 0:
 			erase_point_geometry(id)
+	# Recompute exposed signals from the saved topology so the player can still scan them.
+	for i in range(anomalies.size()):
+		var anomaly_face: int = anomalies[i]["face_id"]
+		if anomaly_face >= 0 and anomaly_face < faces.size() and faces[anomaly_face]["removed"]:
+			anomalies[i]["exposed"] = true
 	var found: PackedInt32Array = cfg.get_value("world", "found_anomalies", PackedInt32Array())
 	for id in found:
 		if id >= 0 and id < anomalies.size():
