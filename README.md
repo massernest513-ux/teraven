@@ -14,6 +14,10 @@ TERAVEN is an original 2D valley exploration and resource-trading game made with
 - Autosave and manual save/continue.
 - Full-screen toggle and synthesized original sound effects.
 
+## Кампания и управление
+
+Основная цель — найти все восемь аномалий и пробудить сердце долины. По пути добывай ресурсы, выполняй контракты, торгуй, улучшай бур и разговаривай с жителями. После финала можно сразу начать новую экспедицию.
+
 ## Controls
 
 | Key | Action |

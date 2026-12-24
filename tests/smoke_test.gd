@@ -97,6 +97,24 @@ func _run_smoke_tests() -> void:
 		quit(1)
 		return
 
+	# Complete the short campaign by locating every remaining anomaly.
+	for anomaly in game.anomalies:
+		if not anomaly["discovered"]:
+			game.player_pos = anomaly["pos"]
+			game.scan_nearby()
+	if not _check(game.campaign_completed, "finding all anomalies did not complete the campaign"):
+		quit(1)
+		return
+	if not _check(game.menu_mode == "ending", "campaign completion did not open the ending screen"):
+		quit(1)
+		return
+
+	# Verify replay starts a fresh, playable valley.
+	game.start_new_game()
+	if not _check(game.menu_mode == "game" and not game.campaign_completed, "new expedition did not reset the campaign"):
+		quit(1)
+		return
+
 	print("TERAVEN SMOKE TESTS PASSED")
 	game.queue_free()
 	await process_frame

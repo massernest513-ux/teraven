@@ -971,28 +971,28 @@ func _draw_hud() -> void:
 	draw_rect(Rect2(0.0, 0.0, VIEW_SIZE.x, 86.0), Color("#111a21"))
 	draw_rect(Rect2(0.0, 84.0, VIEW_SIZE.x, 2.0), Color("#435b56"))
 	draw_string(ThemeDB.fallback_font, Vector2(42.0, 39.0), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#d8e6d1"))
-	draw_string(ThemeDB.fallback_font, Vector2(44.0, 63.0), "THE VALLEY REMEMBERS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#829a91"))
+	draw_string(ThemeDB.fallback_font, Vector2(44.0, 63.0), "ДОЛИНА ПОМНИТ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#829a91"))
 
-	draw_string(ThemeDB.fallback_font, Vector2(315.0, 32.0), "DAY %02d" % day_number, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e4d7b8"))
-	draw_string(ThemeDB.fallback_font, Vector2(315.0, 56.0), "SEED %d" % seed_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa49c"))
-	draw_string(ThemeDB.fallback_font, Vector2(440.0, 32.0), "ORE  %02d" % ore_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#d7ccb2"))
-	draw_string(ThemeDB.fallback_font, Vector2(540.0, 32.0), "OIL  %02d" % oil_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#c4b8e4"))
-	draw_string(ThemeDB.fallback_font, Vector2(640.0, 32.0), "RELICS  %02d" % relics, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#7dd9ce"))
-	draw_string(ThemeDB.fallback_font, Vector2(640.0, 57.0), "CREDITS  %04d" % credits, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#efce8c"))
-	draw_string(ThemeDB.fallback_font, Vector2(790.0, 32.0), "DRILL  LV.%d" % tool_level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b3c9b4"))
+	draw_string(ThemeDB.fallback_font, Vector2(315.0, 32.0), "ДЕНЬ %02d" % day_number, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e4d7b8"))
+	draw_string(ThemeDB.fallback_font, Vector2(315.0, 56.0), "МИР %d" % seed_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fa49c"))
+	draw_string(ThemeDB.fallback_font, Vector2(440.0, 32.0), "РУДА %02d" % ore_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#d7ccb2"))
+	draw_string(ThemeDB.fallback_font, Vector2(540.0, 32.0), "НЕФТЬ %02d" % oil_stock, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#c4b8e4"))
+	draw_string(ThemeDB.fallback_font, Vector2(640.0, 32.0), "РЕЛИКТЫ %02d/08" % relics, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#7dd9ce"))
+	draw_string(ThemeDB.fallback_font, Vector2(640.0, 57.0), "КРЕДИТЫ %04d" % credits, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#efce8c"))
+	draw_string(ThemeDB.fallback_font, Vector2(790.0, 32.0), "БУР  ур.%d" % tool_level, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b3c9b4"))
 
-	_draw_button(Rect2(908.0, 18.0, 150.0, 54.0), "SAVE  [F5]", Color("#334b4b"))
-	_draw_button(Rect2(1082.0, 18.0, 158.0, 54.0), "NEW VALLEY", Color("#675343"))
+	_draw_button(Rect2(908.0, 18.0, 150.0, 54.0), "СОХР. [F5]", Color("#334b4b"))
+	_draw_button(Rect2(1082.0, 18.0, 158.0, 54.0), "НОВАЯ ДОЛИНА", Color("#675343"))
 
 	draw_rect(Rect2(0.0, 636.0, VIEW_SIZE.x, 84.0), Color("#111a21"))
 	draw_rect(Rect2(0.0, 636.0, VIEW_SIZE.x, 2.0), Color("#435b56"))
-	var contract_text := "CONTRACT: deliver %d %s · %d/%d · reward %d" % [
-		contract_goal, _resource_name(contract_kind), contract_progress, contract_goal, contract_reward
+	var contract_text := "ЦЕЛЬ: реликты %d/8 · КОНТРАКТ: сдать %d ед. %s · %d/%d · награда %d" % [
+		relics, contract_goal, _resource_name(contract_kind), contract_progress, contract_goal, contract_reward
 	]
-	draw_string(ThemeDB.fallback_font, Vector2(42.0, 662.0), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 560, 14, Color("#e8d8b8"))
-	draw_string(ThemeDB.fallback_font, Vector2(42.0, 692.0), selected_message, HORIZONTAL_ALIGNMENT_LEFT, 720, 13, Color("#b8c9bd"))
-	draw_string(ThemeDB.fallback_font, Vector2(820.0, 660.0), "WASD MOVE  ·  RMB WALK  ·  E EXTRACT  ·  F SCAN", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
-	draw_string(ThemeDB.fallback_font, Vector2(820.0, 684.0), "T TRADE  ·  U UPGRADE  ·  C TALK  ·  ESC PAUSE", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(42.0, 662.0), contract_text, HORIZONTAL_ALIGNMENT_LEFT, 750, 13, Color("#e8d8b8"))
+	draw_string(ThemeDB.fallback_font, Vector2(42.0, 692.0), selected_message, HORIZONTAL_ALIGNMENT_LEFT, 750, 13, Color("#b8c9bd"))
+	draw_string(ThemeDB.fallback_font, Vector2(820.0, 660.0), "WASD ДВИЖЕНИЕ · ПКМ ИДТИ · E ДОБЫЧА · F СКАН", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
+	draw_string(ThemeDB.fallback_font, Vector2(820.0, 684.0), "T ТОРГОВЛЯ · U УЛУЧШИТЬ · C РАЗГОВОР · ESC ПАУЗА", HORIZONTAL_ALIGNMENT_LEFT, 420, 10, Color("#91b9b1"))
 
 
 func _draw_button(rect: Rect2, label: String, color: Color) -> void:
