@@ -42,14 +42,14 @@ jobs:
         run: |
           set -euo pipefail
           timeout 120s godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee /tmp/teraven-tests.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|TERAVEN SMOKE TEST FAILED' /tmp/teraven-tests.log; then exit 1; fi
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|TERAVEN SMOKE TEST FAILED|ERROR: Invalid polygon data' /tmp/teraven-tests.log; then exit 1; fi
 
       - name: Launch game scene for smoke test
         shell: bash
         run: |
           set -euo pipefail
           timeout 20s godot --headless --path . --quit-after 3 2>&1 | tee /tmp/teraven-launch.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/teraven-launch.log; then exit 1; fi
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR: Invalid polygon data' /tmp/teraven-launch.log; then exit 1; fi
 
       - name: Export Windows executable
         shell: bash
