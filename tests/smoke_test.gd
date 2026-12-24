@@ -235,7 +235,7 @@ func _run() -> void:
 	game.drill_level = 3
 	var ore_mined := false
 	for face in game.faces:
-		if face["resource"] != "ore" or face["removed"]:
+		if face["resource"] != "ore" or face["mined"]:
 			continue
 		var ids: PackedInt32Array = face["vertices"]
 		for id in ids:
@@ -254,7 +254,7 @@ func _run() -> void:
 
 	var oil_mined := false
 	for face in game.faces:
-		if face["resource"] != "oil" or face["removed"]:
+		if face["resource"] != "oil" or face["mined"]:
 			continue
 		var ids: PackedInt32Array = face["vertices"]
 		for id in ids:
