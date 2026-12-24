@@ -7,7 +7,6 @@ config/version="1.0.0"
 config/icon="res://assets/teraven_icon.svg"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/description="Original 2D hand-drawn style triangular world exploration and resource game."
 
 [display]
 window/size/viewport_width=1280

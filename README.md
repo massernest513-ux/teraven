@@ -10,6 +10,7 @@ TERAVEN is an original 2D valley exploration and resource-trading game made with
 - 68 finite ore and oil deposits and 8 animated anomalies.
 - Character movement using WASD/arrow keys or right-click destination movement.
 - Mining, anomaly research, trade, delivery contracts, drill upgrades, and a day-based market.
+- A clear campaign ending after discovering all eight anomalies, with a final reward and replay option.
 - Autosave and manual save/continue.
 - Full-screen toggle and synthesized original sound effects.
 

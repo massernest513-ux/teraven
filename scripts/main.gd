@@ -65,6 +65,7 @@ var menu_mode := "title"
 var menu_return_to := "title"
 var menu_selection := 0
 var has_save := false
+var campaign_completed := false
 var title_texture: Texture2D
 var trees: Array = []
 
@@ -138,6 +139,7 @@ func generate_world(forced_seed: int = -1) -> void:
 	anomalies.clear()
 
 	credits = 35
+	campaign_completed = false
 	ore_stock = 0
 	oil_stock = 0
 	relics = 0
@@ -398,8 +400,16 @@ func scan_nearby() -> void:
 	relics += 1
 	credits += 12
 	selected_anomaly_index = best_index
-	selected_message = "Аномалия изучена! Найден реликт · +12 кредитов."
-	play_tone(960.0, 0.32)
+	if relics >= anomalies.size():
+		campaign_completed = true
+		credits += 200
+		selected_message = "Все восемь реликтов собраны. Сердце долины пробуждено!"
+		menu_mode = "ending"
+		menu_selection = 0
+		play_tone(1040.0, 0.42)
+	else:
+		selected_message = "Аномалия изучена! Найден реликт · +12 кредитов."
+		play_tone(960.0, 0.32)
 	save_game()
 	queue_redraw()
 
@@ -593,6 +603,12 @@ func _handle_menu_key(key: int) -> void:
 			menu_mode = menu_return_to
 			menu_selection = 0
 		return
+	if menu_mode == "ending":
+		if key == KEY_UP or key == KEY_DOWN:
+			menu_selection = 1 - menu_selection
+		elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+			_activate_menu_selection()
+		return
 	if key == KEY_ESCAPE and menu_mode == "pause":
 		menu_mode = "game"
 		return
@@ -611,14 +627,15 @@ func _activate_menu_selection() -> void:
 				start_new_game()
 			1:
 				if has_save:
-					menu_mode = "game"
+					menu_mode = "ending" if campaign_completed else "game"
 					selected_message = "Сохранённая экспедиция продолжена."
 					play_tone(520.0, 0.16)
 			2:
 				menu_return_to = "title"
 				menu_mode = "help"
 			3:
-				save_game() if has_save else null
+				if has_save:
+					save_game()
 				get_tree().quit()
 	elif menu_mode == "pause":
 		match menu_selection:
@@ -631,6 +648,13 @@ func _activate_menu_selection() -> void:
 				menu_mode = "help"
 			3:
 				save_game()
+				menu_mode = "title"
+				menu_selection = 0
+	elif menu_mode == "ending":
+		match menu_selection:
+			0:
+				start_new_game()
+			1:
 				menu_mode = "title"
 				menu_selection = 0
 	queue_redraw()
@@ -652,6 +676,12 @@ func _handle_menu_click(p: Vector2) -> void:
 			menu_mode = menu_return_to
 			menu_selection = 0
 		return
+	if menu_mode == "ending":
+		for i in range(2):
+			if Rect2(450.0, 440.0 + float(i) * 64.0, 380.0, 50.0).has_point(p):
+				menu_selection = i
+				_activate_menu_selection()
+				return
 
 	var base_y := 332.0 if menu_mode == "title" else 330.0
 	for i in range(4):
@@ -676,6 +706,8 @@ func _draw() -> void:
 		_draw_pause_menu()
 	elif menu_mode == "help":
 		_draw_help_menu()
+	elif menu_mode == "ending":
+		_draw_ending_menu()
 
 
 func _draw_game_world() -> void:
@@ -734,6 +766,22 @@ func _draw_pause_menu() -> void:
 	for i in range(4):
 		_draw_menu_button(Rect2(450.0, 270.0 + float(i) * 62.0, 380.0, 50.0), labels[i], i == menu_selection)
 	draw_string(ThemeDB.fallback_font, Vector2(515.0, 548.0), "ESC — ВЕРНУТЬСЯ В ИГРУ", HORIZONTAL_ALIGNMENT_LEFT, 280, 12, Color("#9cb7ae"))
+
+
+func _draw_ending_menu() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), _alpha(Color("#07101a"), 0.76))
+	draw_rect(Rect2(320.0, 160.0, 640.0, 430.0), Color("#17232c"))
+	draw_rect(Rect2(320.0, 160.0, 640.0, 430.0), _alpha(Color("#eacb91"), 0.82), false, 2.0)
+	draw_circle(Vector2(640.0, 282.0), 74.0, _alpha(Color("#39dacc"), 0.12))
+	draw_arc(Vector2(640.0, 282.0), 55.0 + sin(animation_time * 2.0) * 4.0, 0.0, TAU, 64, Color("#6de9d9"), 3.0)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(640.0, 210.0), Vector2(681.0, 274.0), Vector2(663.0, 339.0),
+		Vector2(640.0, 357.0), Vector2(617.0, 339.0), Vector2(599.0, 274.0)
+	]), Color("#72e5d6"))
+	draw_string(ThemeDB.fallback_font, Vector2(440.0, 395.0), "СЕРДЦЕ ДОЛИНЫ ПРОБУЖДЕНО", HORIZONTAL_ALIGNMENT_LEFT, 400, 22, Color("#f0dfc0"))
+	draw_string(ThemeDB.fallback_font, Vector2(425.0, 425.0), "Все восемь реликтов найдены. Тайна Терравена раскрыта.", HORIZONTAL_ALIGNMENT_LEFT, 430, 14, Color("#c4d5ca"))
+	_draw_menu_button(Rect2(450.0, 450.0, 380.0, 50.0), "НОВАЯ ЭКСПЕДИЦИЯ", menu_selection == 0)
+	_draw_menu_button(Rect2(450.0, 514.0, 380.0, 50.0), "В ГЛАВНОЕ МЕНЮ", menu_selection == 1)
 
 
 func _draw_help_menu() -> void:
@@ -998,6 +1046,7 @@ func save_game() -> void:
 	config.set_value("game", "ore_stock", ore_stock)
 	config.set_value("game", "oil_stock", oil_stock)
 	config.set_value("game", "relics", relics)
+	config.set_value("game", "campaign_completed", campaign_completed)
 	config.set_value("game", "tool_level", tool_level)
 	config.set_value("game", "day_number", day_number)
 	config.set_value("game", "day_clock", day_clock)
@@ -1030,6 +1079,7 @@ func load_game() -> bool:
 	ore_stock = int(config.get_value("game", "ore_stock", 0))
 	oil_stock = int(config.get_value("game", "oil_stock", 0))
 	relics = int(config.get_value("game", "relics", 0))
+	campaign_completed = bool(config.get_value("game", "campaign_completed", relics >= 8))
 	tool_level = clampi(int(config.get_value("game", "tool_level", 1)), 1, 4)
 	day_number = maxi(1, int(config.get_value("game", "day_number", 1)))
 	day_clock = float(config.get_value("game", "day_clock", 0.0))

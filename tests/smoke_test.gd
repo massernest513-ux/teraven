@@ -36,6 +36,9 @@ func _run_smoke_tests() -> void:
 	root.add_child(game)
 	await process_frame
 
+	if not _check(game.campaign_completed == false, "new world should start with an incomplete campaign"):
+		quit(1)
+		return
 	if not _check(game.menu_mode == "title", "title menu did not open on startup"):
 		quit(1)
 		return
