@@ -69,16 +69,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.3.1 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.3.1')
+      - name: Publish TERAVEN beta 1.3.2 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.3.2')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.3.1
-          name: TERAVEN beta 1.3.1
+          tag_name: beta-1.3.2
+          name: TERAVEN beta 1.3.2
           body: |
-            **TERAVEN beta 1.3.1**
+            **TERAVEN beta 1.3.2**
 
-            Adds a persistent exploratory fog veil over underground earth, drawn as layered, irregular drifting ribbon strokes rather than circles or triangulated polygons. Nearby cells clear permanently as the explorer approaches; discovery is stored in the save. Also fixes atlas matte removal and retains the compact light Hytale-inspired interface. Version format:
+            Fixes the sprite atlas alpha channel by converting the RGB source to RGBA before matte removal, so sprite backgrounds become truly transparent rather than opaque black rectangles. Adds edge-color bleed to prevent dark fringes. Removes filled HUD panels and opaque button fills; interface text is white with a dark blue-grey outline, and compact controls remain transparent. Version format:
             - First number: global changes.
             - Second number: small changes.
             - Third number: fixes to small changes.
