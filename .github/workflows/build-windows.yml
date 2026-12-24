@@ -69,21 +69,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.1.2 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.1.2')
+      - name: Publish TERAVEN beta 1.1.3 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.1.3')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.1.2
-          name: TERAVEN beta 1.1.2
+          tag_name: beta-1.1.3
+          name: TERAVEN beta 1.1.3
           body: |
-            **TERAVEN beta 1.1.2**
+            **TERAVEN beta 1.1.3**
 
-            Bug-fix update for the first public beta. Version format:
+            Visual and gameplay polish update. Version format:
             - First number: global changes.
             - Second number: small changes.
             - Third number: fixes to small changes.
 
-            Windows x64 build. Optimized terrain rendering, hidden and diversified mineral deposits, continuous grass cover, and a visible seed caret.
+            Windows x64 build. Refined procedural terrain rendering, cursor-directed mining, a smaller humanoid player design, and a redesigned mysterious interface. Includes performance improvements.
           prerelease: true
           make_latest: false
           files: build/TERAVEN.exe
