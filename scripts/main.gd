@@ -1702,63 +1702,27 @@ func update_fog_reveal() -> bool:
 	return changed
 
 
-func fog_cell_polygon(col: int, row: int) -> PackedVector2Array:
-	var x0 := float(col) * FOG_CELL_SIZE - 1.5
-	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) + 1.5
+func fog_ribbon_path(col: int, row: int, layer: int) -> PackedVector2Array:
+	var x0 := float(col) * FOG_CELL_SIZE - 2.0
+	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) + 2.0
 	var y0 := float(row) * FOG_CELL_SIZE
 	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
+	var path := PackedVector2Array()
 	if x1 <= x0 or y1 <= y0:
-		return PackedVector2Array()
-	if y1 <= surface_y((x0 + x1) * 0.5) + 2.0:
-		return PackedVector2Array()
-	var poly := PackedVector2Array()
-	var phase := float(col) * 1.731 + float(row) * 2.417
-	for i in range(7):
-		var t := float(i) / 6.0
+		return path
+	for i in range(13):
+		var t := float(i) / 12.0
 		var x := lerpf(x0, x1, t)
 		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
-		var drift := sin(t * PI * 2.0 + phase) * 2.5 + sin(t * PI * 4.0 - phase * 0.7) * 1.2
-		poly.append(Vector2(x, maxf(ground_y, y0 + drift)))
-	for i in range(1, 4):
-		var t := float(i) / 4.0
-		var y := lerpf(y0, y1, t)
-		poly.append(Vector2(x1 + sin(t * PI + phase) * 3.5, y))
-	for i in range(6, -1, -1):
-		var t := float(i) / 6.0
-		var x := lerpf(x0, x1, t)
-		var sag := sin(t * PI * 2.0 + phase * 1.3) * 3.0 + cos(t * PI * 3.0 + phase) * 1.4
-		poly.append(Vector2(x, y1 + sag))
-	for i in range(3, 0, -1):
-		var t := float(i) / 4.0
-		var y := lerpf(y0, y1, t)
-		poly.append(Vector2(x0 + sin(t * PI + phase * 1.2) * 3.0, y))
-	return poly
-
-
-func fog_ribbon_polygon(col: int, row: int, layer: int) -> PackedVector2Array:
-	var x0 := float(col) * FOG_CELL_SIZE + 5.0
-	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) - 5.0
-	var y0 := float(row) * FOG_CELL_SIZE
-	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
-	var phase := float(col) * 2.13 + float(row) * 1.37 + float(layer) * 2.8
-	var upper := PackedVector2Array()
-	var lower := PackedVector2Array()
-	for i in range(7):
-		var t := float(i) / 6.0
-		var x := lerpf(x0, x1, t)
-		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
-		if y1 <= ground_y + 28.0:
+		if y1 <= ground_y + 26.0:
 			return PackedVector2Array()
-		var center := y0 + FOG_CELL_SIZE * (0.31 if layer == 0 else 0.69)
-		center += sin(t * PI * 2.0 + phase) * 8.0 + sin(t * PI * 4.0 - phase) * 3.5
-		center = clampf(center, ground_y + 15.0, y1 - 12.0)
-		var half_width := 4.0 + 2.5 * (0.5 + 0.5 * sin(t * PI * 2.0 + phase * 1.4))
-		upper.append(Vector2(x, center - half_width))
-		lower.append(Vector2(x, center + half_width))
-	var ribbon := upper.duplicate()
-	for i in range(lower.size() - 1, -1, -1):
-		ribbon.append(lower[i])
-	return ribbon
+		var lane := 0.22 if layer == 0 else (0.52 if layer == 1 else 0.82)
+		var center := y0 + FOG_CELL_SIZE * lane
+		center += sin(x * 0.014 + float(row) * 1.73 + float(layer) * 2.41) * 8.0
+		center += sin(x * 0.031 - float(row) * 0.91 + float(layer) * 1.17) * 3.5
+		center = clampf(center, ground_y + 16.0, y1 - 12.0)
+		path.append(Vector2(x, center))
+	return path
 
 
 func draw_fog_of_war() -> void:
@@ -1772,18 +1736,19 @@ func draw_fog_of_war() -> void:
 		for col in range(first_col, last_col + 1):
 			if fog_revealed[fog_cell_id(col, row)] != 0:
 				continue
-			var shape := fog_cell_polygon(col, row)
-			if shape.size() < 3:
-				continue
-			var tone := 0.19 + 0.025 * sin(float(col) * 1.7 + float(row) * 0.9)
-			draw_colored_polygon(shape, Color(0.72, 0.80, 0.85, tone))
-			var ribbon_a := fog_ribbon_polygon(col, row, 0)
-			if ribbon_a.size() >= 3:
-				draw_colored_polygon(ribbon_a, Color(0.88, 0.93, 0.96, 0.13))
-			if (col + row) % 2 == 0:
-				var ribbon_b := fog_ribbon_polygon(col, row, 1)
-				if ribbon_b.size() >= 3:
-					draw_colored_polygon(ribbon_b, Color(0.62, 0.73, 0.80, 0.09))
+			var upper_sheet := fog_ribbon_path(col, row, 0)
+			if upper_sheet.size() >= 2:
+				draw_polyline(upper_sheet, Color(0.70, 0.79, 0.85, 0.15), 42.0, true)
+				draw_polyline(upper_sheet, Color(0.91, 0.95, 0.97, 0.13), 17.0, true)
+			var middle_sheet := fog_ribbon_path(col, row, 1)
+			if middle_sheet.size() >= 2:
+				draw_polyline(middle_sheet, Color(0.75, 0.83, 0.88, 0.12), 34.0, true)
+				if (col + row) % 2 == 0:
+					draw_polyline(middle_sheet, Color(0.92, 0.96, 0.98, 0.10), 8.0, true)
+			if (col + row) % 3 == 0:
+				var lower_sheet := fog_ribbon_path(col, row, 2)
+				if lower_sheet.size() >= 2:
+					draw_polyline(lower_sheet, Color(0.67, 0.77, 0.83, 0.09), 26.0, true)
 
 
 func save_fog_discovery() -> void:
