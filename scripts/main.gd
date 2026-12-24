@@ -1026,8 +1026,13 @@ func draw_terrain() -> void:
 					draw_circle(center, 3.6, Color("#282735"))
 					draw_circle(center, 1.6, Color("#8c86b2"))
 
+	var point_rect := Rect2(camera - Vector2(3.0, 3.0), VIEW + Vector2(6.0, 6.0))
+	var x_min := maxf(0.0, camera.x - 3.0)
+	var x_max := minf(WORLD_W, camera.x + VIEW.x + 3.0)
 	for id in range(points.size()):
-		if point_alive[id] != 0 and Rect2(camera - Vector2(3.0, 3.0), VIEW + Vector2(6.0, 6.0)).has_point(points[id]):
+		if points[id].x < x_min or points[id].x > x_max:
+			continue
+		if point_alive[id] != 0 and point_rect.has_point(points[id]):
 			draw_circle(points[id], 0.55, alpha(Color("#3d2c22"), 0.46))
 	if selected_point >= 0 and selected_point < points.size() and point_alive[selected_point] != 0:
 		draw_arc(points[selected_point], 7.0 + sin(anim * 7.0) * 0.8, 0.0, TAU, 24, Color("#fff1c8"), 1.1)
@@ -1056,6 +1061,8 @@ func draw_surface() -> void:
 		if point_alive[point_id] == 0:
 			continue
 		var p: Vector2 = blade["pos"]
+		if p.x < camera.x - 10.0 or p.x > camera.x + VIEW.x + 10.0:
+			continue
 		var h: float = blade["height"]
 		var lean: float = blade["lean"]
 		var tone: float = blade["tone"]
@@ -1065,6 +1072,8 @@ func draw_surface() -> void:
 	# Layered canopy clusters, bark grooves and small branch highlights.
 	for tree in trees:
 		var p: Vector2 = tree["pos"]
+		if p.x < camera.x - 100.0 or p.x > camera.x + VIEW.x + 100.0:
+			continue
 		var scale: float = tree["scale"]
 		var shade: float = tree["shade"]
 		var lean: float = tree["lean"]
@@ -1189,10 +1198,23 @@ func draw_player() -> void:
 		draw_arc(Vector2(move_target, surface_y(move_target) - 8), 9, 0, TAU, 24, Color("#f2d89e"), 1.4)
 	draw_colored_polygon(PackedVector2Array([
 		player + Vector2(-8, -12 + bob), player + Vector2(8, -12 + bob),
-		player + Vector2(9, 12 + bob), player + Vector2(-9, 12 + bob)
-	]), Color("#bd895f"))
-	draw_circle(player + Vector2(0, -18 + bob), 7, Color("#f0d0a6"))
+		player + Vector2(9, 9 + bob), player + Vector2(5, 13 + bob),
+		player + Vector2(-6, 13 + bob), player + Vector2(-9, 8 + bob)
+	]), Color("#3d6468"))
+	draw_colored_polygon(PackedVector2Array([
+		player + Vector2(-8, -10 + bob), player + Vector2(-2, -12 + bob),
+		player + Vector2(-3, 5 + bob), player + Vector2(-8, 8 + bob)
+	]), Color("#28464c"))
+	draw_rect(Rect2(player + Vector2(-11, -7 + bob), Vector2(4, 12)), Color("#806247"))
+	draw_line(player + Vector2(-7, 1 + bob), player + Vector2(-9, 12 + bob), Color("#493a31"), 3.0)
+	draw_line(player + Vector2(5, 1 + bob), player + Vector2(8, 12 + bob), Color("#493a31"), 3.0)
+	draw_circle(player + Vector2(0, -18 + bob), 7, Color("#d7b995"))
 	draw_arc(player + Vector2(0, -19 + bob), 7, PI, TAU, 16, Color("#394a53"), 2.5)
+	draw_colored_polygon(PackedVector2Array([
+		player + Vector2(-8, -20 + bob), player + Vector2(-5, -26 + bob),
+		player + Vector2(4, -26 + bob), player + Vector2(8, -20 + bob)
+	]), Color("#b7c9a0"))
+	draw_line(player + Vector2(2, -18 + bob), player + Vector2(6, -18 + bob), Color("#6fe0d4"), 2.0)
 
 
 func draw_hud() -> void:
