@@ -258,7 +258,7 @@ func new_world(forced_seed: int = -1) -> void:
 	player = Vector2(WORLD_W * 0.5, surface_y(WORLD_W * 0.5) - float(PLAYER_H - 1))
 	camera = Vector2(clampf(player.x - VIEW.x * 0.5, 0.0, WORLD_W - VIEW.x), 0.0)
 	seed_input = str(seed_value)
-	notice = "Долина создана · seed %d · удаляй вершины, чтобы обрушать грани." % seed_value
+	notice = "Долина создана · seed %d · вырабатывай пласты, чтобы открывать шахты." % seed_value
 	queue_redraw()
 
 
@@ -640,7 +640,7 @@ func edge_has_face(a: int, b: int) -> bool:
 	return false
 
 
-func erase_point_geometry(point_id: int) -> Array:
+func mark_point_geometry_mined(point_id: int) -> Array:
 	if point_id < 0 or point_id >= point_faces.size():
 		return []
 	var affected: Array = []
@@ -1849,7 +1849,7 @@ func load_game() -> bool:
 		var old_removed_points: PackedInt32Array = cfg.get_value("world", "removed_points", PackedInt32Array())
 		for point_id in old_removed_points:
 			if point_id >= 0 and point_id < point_faces.size():
-				erase_point_geometry(point_id)
+				mark_point_geometry_mined(point_id)
 	else:
 		var mined_faces: PackedInt32Array = cfg.get_value("world", "mined_faces", PackedInt32Array())
 		for face_id in mined_faces:
