@@ -688,11 +688,16 @@ func mine_point(point_id: int) -> void:
 	var oil_gain := 0
 	var stone_gain := 0
 	var exposed := 0
+	mineral_gains = {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
 	for face_id in affected:
 		var face: Dictionary = faces[face_id]
 		match face["resource"]:
 			"ore":
-				ore_gain += int(face["amount"])
+				var variant := String(face.get("resource_variant", "iron"))
+				var amount := int(face["amount"])
+				ore_gain += amount
+				mineral_gains[variant] = int(mineral_gains.get(variant, 0)) + amount
+				minerals[variant] = int(minerals.get(variant, 0)) + amount
 			"oil":
 				oil_gain += int(face["amount"])
 			"anomaly":
@@ -702,6 +707,16 @@ func mine_point(point_id: int) -> void:
 						anomalies[i]["exposed"] = true
 			_:
 				stone_gain += 1
+
+	# The newly cut boundary can reveal deposits in adjacent, still-solid faces.
+	for neighbor in point_links[point_id].duplicate():
+		for face_id in point_faces[neighbor]:
+			var adjacent_face: Dictionary = faces[face_id]
+			if adjacent_face["removed"] or adjacent_face["resource"] == "":
+				continue
+			if adjacent_face["center"].distance_to(points[point_id]) <= 64.0:
+				adjacent_face["revealed"] = true
+				faces[face_id] = adjacent_face
 
 	ore += ore_gain
 	oil += oil_gain
@@ -714,8 +729,16 @@ func mine_point(point_id: int) -> void:
 	erase_point_geometry(point_id)
 	dug_faces += removed
 
+	var mineral_parts: Array[String] = []
+	for variant in MINERAL_TYPES:
+		var found_amount: int = int(mineral_gains.get(variant, 0))
+		if found_amount > 0:
+			mineral_parts.append("%s +%d" % [MINERAL_LABELS[variant], found_amount])
 	if ore_gain > 0 or oil_gain > 0:
-		notice = "Удалена точка и %d граней · руда +%d · нефть +%d." % [removed, ore_gain, oil_gain]
+		var loot_text := ", ".join(mineral_parts)
+		if oil_gain > 0:
+			loot_text += (" · " if not loot_text.is_empty() else "") + "нефть +%d" % oil_gain
+		notice = "Добыча: %s · удалено граней: %d." % [loot_text, removed]
 		play_tone(600.0 if ore_gain > 0 else 250.0, 0.2)
 	elif exposed > 0:
 		notice = "Точка удалена вместе с %d гранями. Открыта аномалия!" % removed
@@ -725,7 +748,6 @@ func mine_point(point_id: int) -> void:
 		play_tone(390.0, 0.14)
 	save_game()
 	queue_redraw()
-
 
 func scan_anomaly() -> void:
 	var best := -1
@@ -775,16 +797,16 @@ func trade() -> void:
 	var oil_price := 9 + int((seed_value % 6 + day * 2) % 5)
 	var total := ore * ore_price + oil * oil_price
 	credits += total
-	notice = "Продано: +%d кредитов · руда %d · нефть %d." % [total, ore_price, oil_price]
+	notice = "Продано: +%d кредитов · металлы %d · нефть %d." % [total, ore_price, oil_price]
 	ore = 0
 	oil = 0
+	minerals = {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
 	if contract_progress >= contract_goal:
 		credits += contract_reward
 		notice += " Контракт выполнен: бонус +%d!" % contract_reward
 		new_contract()
 	play_tone(735.0, 0.22)
 	save_game()
-
 
 func upgrade() -> void:
 	if not near_town():
@@ -846,7 +868,18 @@ func world_click(screen_pos: Vector2) -> void:
 		notice = "Рядом нет доступной вершины земли. Подойди ближе к грунту."
 
 
+func seed_caret_x() -> float:
+	return 238.0 + ThemeDB.fallback_font.get_string_size(seed_input, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 2.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and screen == "title":
+		var pointer: InputEventMouseMotion = event as InputEventMouseMotion
+		if Rect2(225.0, 276.0, 305.0, 32.0).has_point(pointer.position):
+			Input.set_default_cursor_shape(Input.CURSOR_IBEAM)
+		else:
+			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: InputEventKey = event as InputEventKey
 		if key.keycode == KEY_F11 or (key.keycode == KEY_ENTER and key.alt_pressed):
@@ -860,8 +893,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				seed_editing = false
 			elif key.keycode == KEY_ESCAPE:
 				seed_editing = false
-			elif key.keycode == KEY_BACKSPACE:
+			elif key.keycode == KEY_BACKSPACE or key.keycode == KEY_DELETE:
 				seed_input = seed_input.left(maxi(0, seed_input.length() - 1))
+			elif key.ctrl_pressed and key.keycode == KEY_A:
+				seed_input = ""
 			elif key.unicode >= 48 and key.unicode <= 57 and seed_input.length() < 10:
 				seed_input += char(key.unicode)
 			queue_redraw()
@@ -1290,7 +1325,11 @@ func draw_title() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(115, 294), "SEED МИРА", HORIZONTAL_ALIGNMENT_LEFT, 110, 12, Color("#e8c58a"))
 	draw_rect(Rect2(225, 276, 305, 32), Color("#263743"))
 	draw_rect(Rect2(225, 276, 305, 32), alpha(Color("#eacb91"), 0.7 if seed_editing else 0.3), false, 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(238, 298), seed_input if seed_editing else str(seed_value), HORIZONTAL_ALIGNMENT_LEFT, 275, 16, Color("#f3e5cd"))
+	var seed_display := seed_input if seed_editing else str(seed_value)
+	draw_string(ThemeDB.fallback_font, Vector2(238, 298), seed_display, HORIZONTAL_ALIGNMENT_LEFT, 275, 16, Color("#f3e5cd"))
+	if seed_editing and fmod(anim, 1.0) < 0.56:
+		var caret_x := seed_caret_x()
+		draw_line(Vector2(caret_x, 282), Vector2(caret_x, 300), Color("#fff2d6"), 1.8)
 	draw_string(ThemeDB.fallback_font, Vector2(115, 315), "Введи число и нажми Enter", HORIZONTAL_ALIGNMENT_LEFT, 415, 11, Color("#9db9ad"))
 	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
 	for i in range(4):
@@ -1451,7 +1490,11 @@ func menu_click(pos: Vector2) -> void:
 	if screen == "title" and Rect2(225, 276, 305, 32).has_point(pos):
 		seed_editing = true
 		seed_input = str(seed_value)
+		Input.set_default_cursor_shape(Input.CURSOR_IBEAM)
 		return
+	if screen == "title":
+		seed_editing = false
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	var base_y := 338.0 if screen == "title" else 267.0
 	for i in range(4):
 		var rect := Rect2(115, base_y + float(i) * 62.0, 415, 48) if screen == "title" else Rect2(450, base_y + float(i) * 62.0, 380, 50)
@@ -1486,6 +1529,7 @@ func save_game() -> void:
 	cfg.set_value("game", "credits", credits)
 	cfg.set_value("game", "ore", ore)
 	cfg.set_value("game", "oil", oil)
+	cfg.set_value("game", "minerals", minerals)
 	cfg.set_value("game", "stone", stone)
 	cfg.set_value("game", "relics", relics)
 	cfg.set_value("game", "completed", completed)
@@ -1541,6 +1585,7 @@ func load_game() -> bool:
 	credits = int(cfg.get_value("game", "credits", credits))
 	ore = int(cfg.get_value("game", "ore", 0))
 	oil = int(cfg.get_value("game", "oil", 0))
+	minerals = cfg.get_value("game", "minerals", minerals)
 	stone = int(cfg.get_value("game", "stone", 0))
 	relics = int(cfg.get_value("game", "relics", 0))
 	completed = bool(cfg.get_value("game", "completed", relics >= 8))
