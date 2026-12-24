@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.1.4"
+const VERSION_LABEL := "BETA 1.2.1"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -12,9 +12,9 @@ const POISSON_CELL := 24.0
 const BUCKET_SIZE := 128.0
 const BUCKET_COLS := 64
 const BUCKET_ROWS := 29
-const PLAYER_W := 9.0
+const PLAYER_W := 6.5
 const PLAYER_H := 17.0
-const SPEED := 190.0
+const SPEED := 220.0
 const GRAVITY := 1120.0
 const JUMP := 390.0
 const SAVE_PATH := "user://teraven_beta_114_save.cfg"
@@ -35,6 +35,22 @@ const MINERAL_COLORS := {
 	"cobalt": Color("#637d9d"), "quartz": Color("#9e8cae")
 }
 const ANOMALY_COLORS := [Color("#78e7df"), Color("#b993ff"), Color("#edc875")]
+const ATLAS_CROWN := Rect2(0.0, 0.0, 232.0, 140.0)
+const ATLAS_CLOUD := Rect2(0.0, 145.0, 454.0, 160.0)
+const ATLAS_TRUNK_A := Rect2(8.0, 310.0, 84.0, 156.0)
+const ATLAS_TRUNK_B := Rect2(190.0, 306.0, 94.0, 160.0)
+const ATLAS_ROOTS_A := Rect2(430.0, 300.0, 40.0, 86.0)
+const ATLAS_ROOTS_B := Rect2(468.0, 300.0, 42.0, 86.0)
+const ATLAS_GRASS_BACK := Rect2(338.0, 350.0, 70.0, 76.0)
+const ATLAS_GRASS_FRONT := Rect2(430.0, 365.0, 60.0, 66.0)
+const PLAYER_BODY_OFFSETS := [
+	Vector2(-PLAYER_W + 1.0, -PLAYER_H + 3.0),
+	Vector2(PLAYER_W - 1.0, -PLAYER_H + 3.0),
+	Vector2(-PLAYER_W + 1.0, 0.0),
+	Vector2(PLAYER_W - 1.0, 0.0),
+	Vector2(-PLAYER_W + 1.0, PLAYER_H - 1.0),
+	Vector2(PLAYER_W - 1.0, PLAYER_H - 1.0)
+]
 
 const NAMES := ["Ари", "Мира", "Томас", "Эдда", "Нико", "Лена", "Орен", "Вера", "Сорен", "Илья", "Кира", "Марек", "Далия", "Руна", "Финн", "Альма"]
 const TOWNS := ["Моссвелл", "Янтарная Лощина", "Тихий Хребет", "Папоротниковый Брод", "Низкая Гавань", "Сумеречье"]
@@ -47,12 +63,22 @@ var point_links: Array = []
 var faces: Array = []
 var buckets: Array = []
 var face_draw_stamp := PackedInt32Array()
+var render_chunk_faces: Array = []
+var render_chunk_meshes: Array = []
+var render_chunk_dirty := PackedByteArray()
+var dirty_render_chunk_ids: Array = []
+var terrain_canvas_material: CanvasItemMaterial
+var environment_atlas: Texture2D
+var sky_gradient_texture: Texture2D
+var last_rendered_chunks := 0
+var last_rendered_faces := 0
 var draw_stamp := 0
 var surface := PackedVector2Array()
 var surface_heights: Array = []
 var trees: Array = []
 var grass_blades: Array = []
 var grass_blades_by_point: Array = []
+var grass_patches: Array = []
 var minerals := {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
 var mineral_gains := {"copper": 0, "iron": 0, "silver": 0, "gold": 0, "cobalt": 0, "quartz": 0}
 var menu_redraw_clock := 0.0
@@ -102,6 +128,9 @@ var aim_direction := Vector2.RIGHT
 
 
 func _ready() -> void:
+	prepare_environment_art()
+	terrain_canvas_material = CanvasItemMaterial.new()
+	terrain_canvas_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	audio = AudioStreamPlayer.new()
 	audio.volume_db = -6.0
 	add_child(audio)
@@ -115,6 +144,30 @@ func _ready() -> void:
 		new_contract()
 	screen = "title"
 	queue_redraw()
+
+
+func prepare_environment_art() -> void:
+	var source := load("res://cloud.png") as Texture2D
+	if source != null:
+		var atlas_image := source.get_image()
+		if atlas_image != null and not atlas_image.is_empty():
+			for y in range(atlas_image.get_height()):
+				for x in range(atlas_image.get_width()):
+					var pixel := atlas_image.get_pixel(x, y)
+					if pixel.b > 0.88 and pixel.r < 0.10 and pixel.g < 0.14:
+						atlas_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+			environment_atlas = ImageTexture.create_from_image(atlas_image)
+	var sky_image := Image.create(1, 64, false, Image.FORMAT_RGBA8)
+	var sky_top := Color("#172a38")
+	var sky_mid := Color("#52616b")
+	var sky_low := Color("#b17e70")
+	for y in range(64):
+		var t := float(y) / 63.0
+		var color := sky_top.lerp(sky_mid, clampf(t / 0.58, 0.0, 1.0))
+		if t > 0.58:
+			color = sky_mid.lerp(sky_low, (t - 0.58) / 0.42)
+		sky_image.set_pixel(0, y, color)
+	sky_gradient_texture = ImageTexture.create_from_image(sky_image)
 
 
 func _on_resize() -> void:
@@ -221,10 +274,15 @@ func new_world(forced_seed: int = -1) -> void:
 	point_faces.clear()
 	point_links.clear()
 	buckets.clear()
+	render_chunk_faces.clear()
+	render_chunk_meshes.clear()
+	render_chunk_dirty = PackedByteArray()
+	dirty_render_chunk_ids.clear()
 	surface = PackedVector2Array()
 	surface_heights.clear()
 	trees.clear()
 	grass_blades.clear()
+	grass_patches.clear()
 	towns.clear()
 	anomalies.clear()
 	credits = 45
