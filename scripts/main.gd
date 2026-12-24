@@ -1226,11 +1226,11 @@ func surface_supported(world_x: float) -> bool:
 
 func tree_is_grounded(tree: Dictionary) -> bool:
 	var p: Vector2 = tree["pos"]
-	var support_count := 0
-	for offset in [-5.0, 0.0, 5.0]:
-		if solid_at(Vector2(p.x + offset, p.y + 7.0)):
-			support_count += 1
-	return support_count >= 2
+	# The trunk's exact root must still sit on solid, unmined terrain.
+	# Side probes prevent a tree from remaining visible on a one-pixel sliver.
+	if not solid_at(Vector2(p.x, p.y + 7.0)):
+		return false
+	return solid_at(Vector2(p.x - 5.0, p.y + 7.0)) or solid_at(Vector2(p.x + 5.0, p.y + 7.0))
 
 
 func draw_grass_blade(blade: Dictionary) -> void:
