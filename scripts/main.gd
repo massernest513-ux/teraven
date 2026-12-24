@@ -232,7 +232,7 @@ func prepare_environment_art() -> void:
 						for ox in range(-1, 2):
 							if ox == 0 and oy == 0:
 								continue
-							var neighbor := bleed_source.get_pixel(x + ox, y + oy)
+							var neighbor: Color = bleed_source.get_pixel(x + ox, y + oy)
 							if neighbor.a > 0.5:
 								edge_color = Color(neighbor.r, neighbor.g, neighbor.b, 0.0)
 								found_edge = true
