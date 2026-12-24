@@ -12,7 +12,7 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 
 - The ground is generated from a dense random point cloud rather than a grid. Faces remain triangulated after excavation.
 - Every triangular face has a subtle three-point color gradient, independent brown mineral tint, fine grain streaks, and tiny scattered flecks.
-- The `cloud.png` sprite atlas supplies layered tree crowns, two trunk variants, exposed root sprites, front/back grass patches and clouds. The electric-blue atlas background is chroma-keyed to transparency once at startup; sprite layers receive small scale and position variations.
+- The `cloud.png` sprite atlas supplies layered tree crowns, two trunk variants, exposed root sprites, front/back grass patches and clouds. The electric-blue and near-black atlas backgrounds are chroma-keyed to transparency once at startup; sprite layers receive small scale and position variations.
 - Mined regions retain their triangles in the mesh, recolored slate-grey and made passable. A dark underground backing with sediment seams prevents caves from opening onto the sky.
 - Trees stay anchored to their original surface roots even when the soil faces directly beneath them are excavated. The title scene is a still illustration rather than a moving game simulation.
 - A soft, layered lantern falloff lights nearby cave surfaces around the explorer.
