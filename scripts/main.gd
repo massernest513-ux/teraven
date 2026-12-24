@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.1.2"
+const VERSION_LABEL := "BETA 1.1.3"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -21,7 +21,7 @@ const SAVE_PATH := "user://teraven_beta_112_save.cfg"
 const NO_TARGET := -10000.0
 const SOIL := Color("#9c704d")
 const SOIL_DARK := Color("#6f503a")
-const TURF_BAND_HEIGHT := 5.5
+const TURF_BAND_HEIGHT := 8.0
 const TURF_SOIL_DEPTH := 18.0
 const MINERAL_TYPES := ["copper", "iron", "silver", "gold", "cobalt", "quartz"]
 const MINERAL_LABELS := {
@@ -91,6 +91,8 @@ var completed := false
 var title_art: Texture2D
 var seed_input := ""
 var seed_editing := false
+var facing := 1.0
+var aim_direction := Vector2.RIGHT
 
 
 func _ready() -> void:
@@ -138,6 +140,12 @@ func _process(delta: float) -> void:
 		day += 1
 		notice = "День %d. Цены на рынке обновились." % day
 		save_game()
+	var mouse_world := get_viewport().get_mouse_position() + camera
+	var aim_delta := mouse_world - (player + Vector2(0.0, -9.0))
+	if aim_delta.length_squared() > 4.0:
+		aim_direction = aim_delta.normalized()
+		if absf(aim_direction.x) > 0.12:
+			facing = signf(aim_direction.x)
 	var dir := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		dir -= 1.0
@@ -652,13 +660,33 @@ func new_contract() -> void:
 	contract_reward = 45 + contract_goal * 10
 
 
+func point_in_aim_direction(max_distance: float) -> int:
+	var origin := player + Vector2(0.0, -9.0)
+	var best_id := -1
+	var best_score := INF
+	for id in range(points.size()):
+		if point_alive[id] == 0:
+			continue
+		var delta: Vector2 = points[id] - origin
+		var distance := delta.length()
+		if distance < 3.0 or distance > max_distance:
+			continue
+		var alignment := aim_direction.dot(delta / distance)
+		if alignment < 0.62:
+			continue
+		var score := distance + (1.0 - alignment) * 90.0
+		if score < best_score:
+			best_score = score
+			best_id = id
+	return best_id
+
+
 func mine_nearest() -> void:
-	var point_id := selected_point
-	if point_id < 0 or point_id >= points.size() or point_alive[point_id] == 0:
-		point_id = nearest_for_player()
+	var point_id := point_in_aim_direction(132.0 + float(drill_level - 1) * 16.0)
 	if point_id < 0:
-		notice = "Подойди к вершине сетки и нажми E."
+		notice = "Наведи взгляд на грунт поблизости, чтобы выбрать вершину."
 		return
+	selected_point = point_id
 	mine_point(point_id)
 
 
@@ -861,13 +889,17 @@ func world_click(screen_pos: Vector2) -> void:
 			notice = "%s · дома: %d · жители: %d." % [town["name"], town["houses"], town["people"].size()]
 			return
 
-	# Mouse click and E use exactly the same rule: remove the closest live point to the player.
-	var id := nearest_point(player, 104.0 + float(drill_level - 1) * 16.0)
+	var direction_delta := world_pos - (player + Vector2(0.0, -9.0))
+	if direction_delta.length_squared() > 4.0:
+		aim_direction = direction_delta.normalized()
+		if absf(aim_direction.x) > 0.12:
+			facing = signf(aim_direction.x)
+	var id := point_in_aim_direction(150.0 + float(drill_level - 1) * 16.0)
 	if id >= 0:
 		selected_point = id
 		mine_point(id)
 	else:
-		notice = "Рядом нет доступной вершины земли. Подойди ближе к грунту."
+		notice = "Наведи курсор на участок грунта в пределах досягаемости."
 
 
 func seed_caret_x() -> float:
@@ -1092,9 +1124,18 @@ func draw_turf_run(top_points: PackedVector2Array, bottom_points: PackedVector2A
 		turf_polygon.append(p)
 	for i in range(bottom_points.size() - 1, -1, -1):
 		turf_polygon.append(bottom_points[i])
-	draw_colored_polygon(turf_polygon, Color("#405b3d"))
-	draw_polyline(top_points, Color("#263d30"), 2.0)
-	draw_polyline(top_points, alpha(Color("#8d9c58"), 0.62), 0.8)
+	draw_colored_polygon(turf_polygon, Color("#304b35"))
+	var shadow_edge := PackedVector2Array()
+	for p in top_points:
+		shadow_edge.append(p + Vector2(0.0, 2.2))
+	draw_polyline(shadow_edge, Color("#213b2d"), 2.6)
+	draw_polyline(top_points, Color("#6f8950"), 1.7)
+	var moss_line := PackedVector2Array()
+	for i in range(top_points.size()):
+		if i % 2 == 0:
+			moss_line.append(top_points[i] + Vector2(0.0, 3.2))
+	if moss_line.size() > 1:
+		draw_polyline(moss_line, alpha(Color("#91a65d"), 0.45), 1.0)
 
 
 func draw_surface() -> void:
@@ -1108,11 +1149,7 @@ func draw_surface() -> void:
 		if connected:
 			var a: Vector2 = surface[i]
 			var b: Vector2 = surface[i + 1]
-			var soil_quad := PackedVector2Array([
-				a, b, b + Vector2(0.0, TURF_SOIL_DEPTH), a + Vector2(0.0, TURF_SOIL_DEPTH)
-			])
-			draw_colored_polygon(soil_quad, Color("#896448"))
-			if turf_top.is_empty():
+						if turf_top.is_empty():
 				turf_top.append(a + Vector2(0.0, -1.3))
 				turf_bottom.append(a + Vector2(0.0, TURF_BAND_HEIGHT))
 			turf_top.append(b + Vector2(0.0, -1.3))
@@ -1257,34 +1294,67 @@ func draw_anomalies() -> void:
 			draw_circle(p + Vector2(cos(angle), sin(angle)) * 29.0, 2.5, col)
 
 
+func draw_ellipse_shadow(center: Vector2, radius: Vector2, color: Color) -> void:
+	var ellipse := PackedVector2Array()
+	for i in range(13):
+		var angle := TAU * float(i) / 12.0
+		ellipse.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
+	draw_colored_polygon(ellipse, color)
+
+
 func draw_player() -> void:
-	var bob := sin(anim * 8.0) * (1.3 if grounded else 0.0)
-	draw_circle(player + Vector2(0, 15), 12, alpha(Color("#111820"), 0.35))
+	# Compact hand-drawn explorer: layered coat, limbs, gloves, hood and a directional lantern visor.
+	var bob := sin(anim * 8.0) * (0.65 if grounded else 0.0)
+	var lean := facing
+	var foot_y := 8.0 + bob
+	draw_ellipse_shadow(player + Vector2(0, 12), Vector2(8.0, 2.4), alpha(Color("#101a20"), 0.34))
 	if move_target != NO_TARGET:
-		draw_arc(Vector2(move_target, surface_y(move_target) - 8), 9, 0, TAU, 24, Color("#f2d89e"), 1.4)
+		draw_arc(Vector2(move_target, surface_y(move_target) - 6), 7, 0, TAU, 20, Color("#d7c18b"), 1.0)
+	# Back leg and boot
+	draw_line(player + Vector2(-2.0, 1.0 + bob), player + Vector2(-4.0, foot_y), Color("#35434a"), 2.5)
+	draw_line(player + Vector2(-4.0, foot_y), player + Vector2(-6.0, foot_y + 1.0), Color("#202b32"), 3.0)
+	# Forward leg
+	draw_line(player + Vector2(2.0, 1.0 + bob), player + Vector2(4.0, foot_y), Color("#52605a"), 2.4)
+	draw_line(player + Vector2(4.0, foot_y), player + Vector2(6.0, foot_y + 1.0), Color("#202b32"), 3.0)
+	# Backpack silhouette
 	draw_colored_polygon(PackedVector2Array([
-		player + Vector2(-8, -12 + bob), player + Vector2(8, -12 + bob),
-		player + Vector2(9, 9 + bob), player + Vector2(5, 13 + bob),
-		player + Vector2(-6, 13 + bob), player + Vector2(-9, 8 + bob)
-	]), Color("#3d6468"))
+		player + Vector2(-5.0, -9.0 + bob), player + Vector2(-8.0, -7.0 + bob),
+		player + Vector2(-7.0, 0.0 + bob), player + Vector2(-3.0, 1.0 + bob)
+	]), Color("#70513a"))
+	draw_line(player + Vector2(-6.0, -6.0 + bob), player + Vector2(-6.0, -1.0 + bob), Color("#b18a58"), 0.8)
+	# Torso and coat hem
 	draw_colored_polygon(PackedVector2Array([
-		player + Vector2(-8, -10 + bob), player + Vector2(-2, -12 + bob),
-		player + Vector2(-3, 5 + bob), player + Vector2(-8, 8 + bob)
-	]), Color("#28464c"))
-	draw_rect(Rect2(player + Vector2(-11, -7 + bob), Vector2(4, 12)), Color("#806247"))
-	draw_line(player + Vector2(-7, 1 + bob), player + Vector2(-9, 12 + bob), Color("#493a31"), 3.0)
-	draw_line(player + Vector2(5, 1 + bob), player + Vector2(8, 12 + bob), Color("#493a31"), 3.0)
-	draw_circle(player + Vector2(0, -18 + bob), 7, Color("#d7b995"))
-	draw_arc(player + Vector2(0, -19 + bob), 7, PI, TAU, 16, Color("#394a53"), 2.5)
+		player + Vector2(-4.0, -11.0 + bob), player + Vector2(3.0, -11.0 + bob),
+		player + Vector2(5.0, -2.0 + bob), player + Vector2(3.0, 2.0 + bob),
+		player + Vector2(-4.0, 2.0 + bob), player + Vector2(-5.0, -2.0 + bob)
+	]), Color("#496b68"))
+	draw_line(player + Vector2(-3.0, -8.0 + bob), player + Vector2(-2.0, -1.0 + bob), Color("#8ba18a"), 0.8)
+	draw_line(player + Vector2(3.0, -8.0 + bob), player + Vector2(4.0, -2.0 + bob), Color("#293f43"), 0.8)
+	# Belt and small brass buckle
+	draw_line(player + Vector2(-4.0, -1.0 + bob), player + Vector2(4.0, -1.0 + bob), Color("#b28a58"), 1.0)
+	draw_rect(Rect2(player + Vector2(-0.7, -2.0 + bob), Vector2(1.5, 2.0)), Color("#dfc17c"))
+	# Arms, sleeves and hands
+	draw_line(player + Vector2(-3.0, -9.0 + bob), player + Vector2(-6.0, -3.0 + bob), Color("#344f51"), 2.3)
+	draw_circle(player + Vector2(-6.0, -3.0 + bob), 1.3, Color("#c59b72"))
+	draw_line(player + Vector2(3.0, -9.0 + bob), player + Vector2(6.0 * lean, -4.0 + bob), Color("#587a72"), 2.3)
+	draw_circle(player + Vector2(6.0 * lean, -4.0 + bob), 1.3, Color("#c59b72"))
+	# Head, hood and face profile
+	draw_circle(player + Vector2(0.0, -15.0 + bob), 4.1, Color("#bd9675"))
+	draw_arc(player + Vector2(0.0, -15.0 + bob), 4.5, PI, TAU, 18, Color("#293d42"), 1.8)
 	draw_colored_polygon(PackedVector2Array([
-		player + Vector2(-8, -20 + bob), player + Vector2(-5, -26 + bob),
-		player + Vector2(4, -26 + bob), player + Vector2(8, -20 + bob)
-	]), Color("#b7c9a0"))
-	draw_line(player + Vector2(2, -18 + bob), player + Vector2(6, -18 + bob), Color("#6fe0d4"), 2.0)
+		player + Vector2(-5.0, -16.0 + bob), player + Vector2(-3.5, -21.0 + bob),
+		player + Vector2(2.5, -21.0 + bob), player + Vector2(5.0, -17.0 + bob),
+		player + Vector2(3.0, -18.0 + bob), player + Vector2(-3.0, -18.0 + bob)
+	]), Color("#849b7b"))
+	draw_line(player + Vector2(2.0 * lean, -15.0 + bob), player + Vector2(4.0 * lean, -15.0 + bob), Color("#77e2d3"), 1.3)
+	draw_circle(player + Vector2(-3.2, -20.0 + bob), 0.8, Color("#d5c58e"))
+	# Aim marker subtly indicates where the explorer is looking.
+	var eye := player + Vector2(4.0 * lean, -15.0 + bob)
+	draw_line(eye, eye + aim_direction * 5.0, alpha(Color("#8ce5d8"), 0.65), 0.8)
 
 
 func draw_hud() -> void:
-	draw_rect(Rect2(0, 0, VIEW.x, 82), Color("#151e2a"))
+	draw_rect(Rect2(0, 0, VIEW.x, 82), Color("#101d24"))
 	draw_rect(Rect2(0, 80, VIEW.x, 2), Color("#59665f"))
 	draw_string(ThemeDB.fallback_font, Vector2(30, 36), "TERAVEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#eadbbd"))
 	draw_string(ThemeDB.fallback_font, Vector2(32, 59), "МИР ПОД НОГАМИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#8fb0a2"))
@@ -1299,7 +1369,7 @@ func draw_hud() -> void:
 	button_draw(Rect2(890, 12, 110, 56), "СОХРАНИТЬ", Color("#334b4b"))
 	button_draw(Rect2(1010, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#675343"))
 	button_draw(Rect2(1150, 12, 120, 56), "ЭКРАН F11", Color("#3f5260"))
-	draw_rect(Rect2(0, 638, VIEW.x, 82), Color("#151e2a"))
+	draw_rect(Rect2(0, 638, VIEW.x, 82), Color("#101d24"))
 	draw_rect(Rect2(0, 638, VIEW.x, 2), Color("#59665f"))
 	var contract_text := "КОНТРАКТ: сдать %d ед. %s · %d/%d · награда %d" % [
 		contract_goal, "руды" if contract_type == "ore" else "нефти", contract_progress, contract_goal, contract_reward
@@ -1312,9 +1382,11 @@ func draw_hud() -> void:
 
 
 func button_draw(rect: Rect2, label: String, color: Color) -> void:
-	draw_rect(rect, color)
-	draw_rect(rect, color.lightened(0.18), false, 1.2)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(12, 34), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 12, Color("#f2e7d0"))
+	draw_rect(rect.grow(2.0), alpha(Color("#0b1118"), 0.65))
+	draw_rect(rect, Color("#182b31").lerp(color, 0.55))
+	draw_rect(rect, Color("#a6c4a0").lerp(Color("#d8bd83"), 0.45), false, 1.0)
+	draw_line(rect.position + Vector2(5, 4), rect.position + Vector2(rect.size.x - 5, 4), alpha(Color("#b8d2ae"), 0.35), 1.0)
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(12, 34), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20, 12, Color("#e6e2c9"))
 
 
 func draw_title_backdrop() -> void:
@@ -1346,8 +1418,7 @@ func draw_title() -> void:
 	if seed_editing and fmod(anim, 1.0) < 0.56:
 		var caret_x := seed_caret_x()
 		draw_line(Vector2(caret_x, 282), Vector2(caret_x, 300), Color("#fff2d6"), 1.8)
-	draw_string(ThemeDB.fallback_font, Vector2(115, 315), "Введи число и нажми Enter", HORIZONTAL_ALIGNMENT_LEFT, 415, 11, Color("#9db9ad"))
-	var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
+		var labels := ["НОВАЯ ЭКСПЕДИЦИЯ", "ПРОДОЛЖИТЬ", "УПРАВЛЕНИЕ", "ВЫЙТИ"]
 	for i in range(4):
 		menu_button(Rect2(115, 338 + float(i) * 62.0, 415, 48), labels[i], i == menu_choice, i == 1 and not has_save)
 	draw_string(ThemeDB.fallback_font, Vector2(110, 626), "ПРОЦЕДУРНАЯ ДОЛИНА · ТРЕУГОЛЬНАЯ ГЕОЛОГИЯ", HORIZONTAL_ALIGNMENT_LEFT, 450, 10, Color("#8ba79e"))
