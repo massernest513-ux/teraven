@@ -1,4 +1,4 @@
-# TERAVEN beta 1.1.4
+# TERAVEN beta 1.2.1
 
 
 ## Project note
@@ -52,7 +52,7 @@ The Windows workflow imports the project, validates the dense random point cloud
 
 ## Versioning
 
-Current version: **beta 1.1.4**
+Current version: **beta 1.2.1**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -61,8 +61,9 @@ Current version: **beta 1.1.4**
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
 
-## beta 1.1.4
+## beta 1.2.1
 
+- Major visual and gameplay pass: persistent excavated cave faces, underground lighting, animated explorer, redesigned procedural foliage, grass and clouds, grounded tree roots, and updated field-journal interface.
 - Mining no longer deletes mesh vertices or triangles. Excavated faces are recolored slate-grey and become passable; save files preserve mined face IDs.
 - Added a dark underground backing, sediment seams and soft lantern falloff so cavities do not reveal the surface sky and mined walls gain depth.
 - Added a walk cycle, arm swing, jump pose and short pickaxe swing. Removed the character's floating bob and ground shadow, and aligned the feet with the collision body.
