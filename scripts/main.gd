@@ -2435,7 +2435,7 @@ func load_game() -> bool:
 						var d := sample.distance_to(center)
 						if d < 70.0:
 							fog_revealed[fog_cell_id(fx, fy)] = int(round(255.0 * (1.0 - smooth_curve(d / 70.0))))
-		restore_fog_texture()
+	restore_fog_texture()
 	if legacy_format:
 		# Older saves removed vertices and their incident faces. Rebuild the old
 		# excavation as grey, passable faces while keeping the new mesh intact.
