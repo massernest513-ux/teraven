@@ -469,7 +469,7 @@ func _run() -> void:
 	if not _check(is_equal_approx(game.MAX_SURFACE_GRADE, 0.95), "the 95 percent uphill grade limit is not active"):
 		quit(1)
 		return
-	var old_surface := game.surface
+	var old_surface: PackedVector2Array = game.surface
 	game.surface = PackedVector2Array([Vector2(0, 200), Vector2(8, 193), Vector2(16, 183)])
 	if not _check(game.surface_step_is_walkable(0.0, 8.0) and not game.surface_step_is_walkable(8.0, 16.0), "uphill solver did not enforce the 95 percent maximum grade"):
 		game.surface = old_surface
