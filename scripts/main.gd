@@ -2,7 +2,7 @@ extends Node2D
 ## TERAVEN — side-view excavation through a Delaunay mesh of random earth points.
 
 const VIEW := Vector2(1280.0, 720.0)
-const VERSION_LABEL := "BETA 1.3.2"
+const VERSION_LABEL := "BETA 1.3.3"
 const WORLD_W := 8192.0
 const WORLD_BOTTOM := 3600.0
 const SURFACE_STEP := 8.0
@@ -12,15 +12,18 @@ const POISSON_CELL := 24.0
 const BUCKET_SIZE := 128.0
 const BUCKET_COLS := 64
 const BUCKET_ROWS := 29
-const FOG_CELL_SIZE := 96.0
-const FOG_COLS := 86
-const FOG_ROWS := 38
-const FOG_REVEAL_RADIUS := 198.0
+const FOG_PIXEL_WORLD := 8.0
+const FOG_COLS := 1024
+const FOG_ROWS := 450
+const FOG_REVEAL_RADIUS := 260.0
+const FOG_REVEAL_FEATHER := 112.0
+const FOG_REVEAL_INTERVAL := 0.10
+const MAX_SURFACE_GRADE := 0.95
 const PLAYER_W := 6.5
 const PLAYER_H := 17.0
-const SPEED := 220.0
+const SPEED := 146.7
 const GRAVITY := 1120.0
-const JUMP := 430.0
+const JUMP := 304.1
 const JUMP_BUFFER_DURATION := 0.16
 const COYOTE_DURATION := 0.12
 const CAMERA_PLAYER_SCREEN_Y := 428.0
@@ -80,8 +83,12 @@ var render_chunk_meshes: Array = []
 var render_chunk_dirty := PackedByteArray()
 var dirty_render_chunk_ids: Array = []
 var fog_revealed := PackedByteArray()
+var fog_base_alpha := PackedByteArray()
+var fog_image: Image
+var fog_texture: ImageTexture
 var fog_discovery_dirty := false
 var fog_autosave_timer := 0.0
+var fog_reveal_timer := 0.0
 var terrain_canvas_material: CanvasItemMaterial
 var environment_atlas: Texture2D
 var atlas_keyed_pixel_count := 0
@@ -359,36 +366,31 @@ func _process(delta: float) -> void:
 	var aim_delta := mouse_world - (player + Vector2(0.0, -9.0))
 	if aim_delta.length_squared() > 4.0:
 		aim_direction = aim_delta.normalized()
-		if absf(aim_direction.x) > 0.12:
-			facing = signf(aim_direction.x)
 	var dir := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		dir -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		dir += 1.0
 	var speed := SPEED * (1.0 + float(drill_level - 1) * 0.055)
+	move_target = NO_TARGET
 	if dir != 0.0:
-		move_target = NO_TARGET
 		velocity.x = dir * speed
-	elif move_target != NO_TARGET:
-		var dx := move_target - player.x
-		if absf(dx) < 5.0:
-			move_target = NO_TARGET
-			velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
-		else:
-			velocity.x = signf(dx) * speed
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
 	_physics(delta)
-	var moving := grounded and absf(velocity.x) > 10.0 and absf(velocity.y) < 18.0
-	walk_weight = move_toward(walk_weight, 1.0 if moving else 0.0, delta * 5.5)
+	update_character_facing(velocity.x)
+	var moving := grounded and absf(velocity.x) > 8.0 and absf(velocity.y) < 18.0
+	walk_weight = move_toward(walk_weight, 1.0 if moving else 0.0, delta * 4.2)
 	if moving:
-		walk_phase += delta * clampf(absf(velocity.x) * 0.028, 2.2, 6.8)
+		walk_phase += delta * clampf(absf(velocity.x) * 0.026, 1.1, 4.5)
 	player.x = clampf(player.x, PLAYER_W, WORLD_W - PLAYER_W)
 	player.y = clampf(player.y, 100.0, WORLD_BOTTOM)
-	if update_fog_reveal():
-		fog_discovery_dirty = true
-		fog_autosave_timer = 0.0
+	fog_reveal_timer += delta
+	if fog_reveal_timer >= FOG_REVEAL_INTERVAL:
+		fog_reveal_timer = fposmod(fog_reveal_timer, FOG_REVEAL_INTERVAL)
+		if update_fog_reveal():
+			fog_discovery_dirty = true
+			fog_autosave_timer = 0.0
 	if fog_discovery_dirty:
 		fog_autosave_timer += delta
 		if fog_autosave_timer >= 3.0:
@@ -413,7 +415,56 @@ func ground_contact_probe(p: Vector2) -> bool:
 	return false
 
 
+func update_character_facing(horizontal_speed: float) -> void:
+	# During a stride, the explorer faces the travel direction. When still,
+	# the head and body return to following the mouse aim.
+	if absf(horizontal_speed) > 8.0:
+		facing = signf(horizontal_speed)
+	elif absf(aim_direction.x) > 0.12:
+		facing = signf(aim_direction.x)
+
+
+func surface_step_is_walkable(from_x: float, to_x: float) -> bool:
+	var run := absf(to_x - from_x)
+	if run < 0.001:
+		return true
+	var rise := surface_y(from_x) - surface_y(to_x)
+	if rise <= 0.0:
+		return true
+	return rise / run <= MAX_SURFACE_GRADE
+
+
+func resolve_body_overlap() -> bool:
+	if not body_solid(player):
+		return true
+	var away_x := -signf(velocity.x) if absf(velocity.x) > 0.1 else -signf(facing)
+	var directions: Array[Vector2] = [
+		Vector2(0.0, -1.0),
+		Vector2(away_x, 0.0),
+		Vector2(away_x, -1.0).normalized(),
+		Vector2(-away_x, 0.0),
+		Vector2(-away_x, -1.0).normalized(),
+		Vector2(0.0, 1.0),
+		Vector2(away_x, 1.0).normalized(),
+		Vector2(-away_x, 1.0).normalized()
+	]
+	for distance in range(1, 49):
+		for direction in directions:
+			var candidate := player + direction * float(distance)
+			if not body_solid(candidate):
+				player = candidate
+				if direction.x != 0.0:
+					velocity.x = 0.0
+				if direction.y != 0.0:
+					velocity.y = 0.0
+				grounded = direction.y < 0.0 or ground_contact_probe(player)
+				return true
+	return false
+
+
 func _physics(delta: float) -> void:
+	if not grounded and body_solid(player):
+		resolve_body_overlap()
 	var jump_started := false
 	var can_jump := grounded or coyote_time > 0.0 or ground_contact_probe(player)
 	if jump_buffer_time > 0.0 and can_jump:
@@ -436,9 +487,8 @@ func _physics(delta: float) -> void:
 				if surface_supported(sample_x):
 					var sample_ground_y := surface_y(sample_x) - float(PLAYER_H - 1)
 					var vertical_change := sample_ground_y - player.y
-					if vertical_change < -SURFACE_STEP_UP_LIMIT:
+					if not surface_step_is_walkable(player.x, sample_x):
 						velocity.x = 0.0
-						move_target = NO_TARGET
 						break
 					if vertical_change > 26.0:
 						player.x = sample_x
@@ -472,7 +522,6 @@ func _physics(delta: float) -> void:
 								break
 					if not stepped:
 						velocity.x = 0.0
-						move_target = NO_TARGET
 						break
 				else:
 					player = candidate
@@ -502,6 +551,8 @@ func _physics(delta: float) -> void:
 		if not grounded and velocity.y >= 0.0 and ground_contact_probe(player):
 			grounded = true
 			velocity.y = 0.0
+	if not grounded and body_solid(player):
+		resolve_body_overlap()
 	if grounded:
 		coyote_time = COYOTE_DURATION
 	else:
@@ -525,10 +576,13 @@ func new_world(forced_seed: int = -1) -> void:
 	render_chunk_meshes.clear()
 	render_chunk_dirty = PackedByteArray()
 	dirty_render_chunk_ids.clear()
-	fog_revealed.resize(FOG_COLS * FOG_ROWS)
-	fog_revealed.fill(0)
+	fog_revealed = PackedByteArray()
+	fog_base_alpha = PackedByteArray()
+	fog_image = null
+	fog_texture = null
 	fog_discovery_dirty = false
 	fog_autosave_timer = 0.0
+	fog_reveal_timer = 0.0
 	surface = PackedVector2Array()
 	surface_heights.clear()
 	trees.clear()
@@ -561,6 +615,7 @@ func new_world(forced_seed: int = -1) -> void:
 	dig_timer = 0.0
 	anim = 0.0
 	make_surface()
+	prepare_fog_texture()
 	make_mesh()
 	make_towns()
 	make_deposits()
@@ -1288,8 +1343,8 @@ func world_click(screen_pos: Vector2) -> void:
 	for town in towns:
 		var town_screen: Vector2 = town["pos"] - camera
 		if screen_pos.distance_to(town_screen + Vector2(0.0, -25.0)) < 58.0:
-			move_target = float(town["pos"].x)
-			notice = "%s · дома: %d · жители: %d." % [town["name"], town["houses"], town["people"].size()]
+			move_target = NO_TARGET
+			notice = "%s · подойди самостоятельно · дома: %d · жители: %d." % [town["name"], town["houses"], town["people"].size()]
 			return
 
 	var direction_delta := world_pos - (player + Vector2(0.0, -9.0))
@@ -1385,9 +1440,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				world_click(pos)
 		elif mouse.button_index == MOUSE_BUTTON_RIGHT:
-			var wp: Vector2 = pos + camera
-			move_target = clampf(wp.x, 30.0, WORLD_W - 30.0)
-			notice = "Путь проложен. Двигайся вдоль поверхности или прыгай через уступы."
+			move_target = NO_TARGET
+			notice = "Автоматическое движение отключено · используй A / D."
 
 
 func _draw() -> void:
@@ -1413,10 +1467,10 @@ func draw_world() -> void:
 	draw_ridges()
 	draw_underground_backdrop()
 	draw_terrain()
-	draw_fog_of_war()
 	draw_cave_lantern()
 	draw_towns()
 	draw_surface()
+	draw_fog_of_war()
 	draw_anomalies()
 	draw_player()
 	var night_overlay := (1.0 - daylight_strength()) * 0.28
@@ -1700,80 +1754,102 @@ func fog_cell_id(col: int, row: int) -> int:
 	return row * FOG_COLS + col
 
 
+func prepare_fog_texture() -> void:
+	# A single seamless fog-of-war texture covers the whole underground. Its
+	# warped multi-octave noise creates broad cloud banks with soft contours.
+	fog_revealed.resize(FOG_COLS * FOG_ROWS)
+	fog_revealed.fill(0)
+	fog_base_alpha.resize(FOG_COLS * FOG_ROWS)
+	fog_base_alpha.fill(0)
+	fog_image = Image.create(FOG_COLS, FOG_ROWS, false, Image.FORMAT_RGBA8)
+	var broad_noise := FastNoiseLite.new()
+	broad_noise.seed = seed_value ^ 0x31A5
+	broad_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	broad_noise.frequency = 0.0038
+	broad_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	broad_noise.fractal_octaves = 4
+	broad_noise.fractal_gain = 0.52
+	var detail_noise := FastNoiseLite.new()
+	detail_noise.seed = seed_value ^ 0x5C27
+	detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	detail_noise.frequency = 0.011
+	detail_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	detail_noise.fractal_octaves = 2
+	detail_noise.fractal_gain = 0.48
+	for y in range(FOG_ROWS):
+		var world_y := (float(y) + 0.5) * FOG_PIXEL_WORLD
+		for x in range(FOG_COLS):
+			var world_x := (float(x) + 0.5) * FOG_PIXEL_WORLD
+			var id := fog_cell_id(x, y)
+			if world_y < surface_y(world_x) + 3.0:
+				fog_image.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+			var warp_x := detail_noise.get_noise_2d(world_x + 1900.0, world_y - 700.0) * 62.0
+			var warp_y := detail_noise.get_noise_2d(world_x - 440.0, world_y + 2300.0) * 48.0
+			var broad := broad_noise.get_noise_2d(world_x + warp_x, world_y + warp_y)
+			var detail := detail_noise.get_noise_2d(world_x + 8700.0, world_y - 4100.0)
+			var cloud_field := broad * 0.82 + detail * 0.18
+			var cloud_density := smooth_curve(clampf((cloud_field + 0.58) / 1.12, 0.0, 1.0))
+			var fog_alpha := 0.58 + cloud_density * 0.36
+			var alpha_byte := int(round(fog_alpha * 255.0))
+			fog_base_alpha[id] = alpha_byte
+			fog_image.set_pixel(x, y, Color(0.68, 0.77, 0.84, float(alpha_byte) / 255.0))
+	fog_texture = ImageTexture.create_from_image(fog_image)
+
+
+func restore_fog_texture() -> void:
+	if fog_image == null or fog_base_alpha.size() != FOG_COLS * FOG_ROWS:
+		return
+	for id in range(fog_revealed.size()):
+		var base_alpha: int = fog_base_alpha[id]
+		var reveal: int = fog_revealed[id]
+		if base_alpha <= 0 or reveal <= 0:
+			continue
+		var remaining := float(base_alpha) * (1.0 - float(reveal) / 255.0)
+		var x := id % FOG_COLS
+		var y := int(id / FOG_COLS)
+		fog_image.set_pixel(x, y, Color(0.68, 0.77, 0.84, remaining / 255.0))
+	if fog_texture != null:
+		fog_texture.update(fog_image)
+
+
 func update_fog_reveal() -> bool:
-	if fog_revealed.size() != FOG_COLS * FOG_ROWS:
-		fog_revealed.resize(FOG_COLS * FOG_ROWS)
-		fog_revealed.fill(0)
-	var min_col := clampi(int(floor((player.x - FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_COLS - 1)
-	var max_col := clampi(int(floor((player.x + FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_COLS - 1)
-	var min_row := clampi(int(floor((player.y - FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_ROWS - 1)
-	var max_row := clampi(int(floor((player.y + FOG_REVEAL_RADIUS) / FOG_CELL_SIZE)), 0, FOG_ROWS - 1)
-	var radius_squared := FOG_REVEAL_RADIUS * FOG_REVEAL_RADIUS
+	if fog_texture == null or fog_revealed.size() != FOG_COLS * FOG_ROWS:
+		return false
+	var min_col := clampi(int(floor((player.x - FOG_REVEAL_RADIUS - FOG_REVEAL_FEATHER) / FOG_PIXEL_WORLD)), 0, FOG_COLS - 1)
+	var max_col := clampi(int(ceil((player.x + FOG_REVEAL_RADIUS + FOG_REVEAL_FEATHER) / FOG_PIXEL_WORLD)), 0, FOG_COLS - 1)
+	var min_row := clampi(int(floor((player.y - FOG_REVEAL_RADIUS - FOG_REVEAL_FEATHER) / FOG_PIXEL_WORLD)), 0, FOG_ROWS - 1)
+	var max_row := clampi(int(ceil((player.y + FOG_REVEAL_RADIUS + FOG_REVEAL_FEATHER) / FOG_PIXEL_WORLD)), 0, FOG_ROWS - 1)
+	var inner_radius := FOG_REVEAL_RADIUS - FOG_REVEAL_FEATHER
+	var outer_radius := FOG_REVEAL_RADIUS + FOG_REVEAL_FEATHER
 	var changed := false
 	for row in range(min_row, max_row + 1):
+		var world_y := (float(row) + 0.5) * FOG_PIXEL_WORLD
 		for col in range(min_col, max_col + 1):
 			var id := fog_cell_id(col, row)
-			if fog_revealed[id] != 0:
+			if fog_base_alpha[id] == 0:
 				continue
-			var x0 := float(col) * FOG_CELL_SIZE
-			var y0 := float(row) * FOG_CELL_SIZE
-			var nearest_x := clampf(player.x, x0, minf(WORLD_W, x0 + FOG_CELL_SIZE))
-			var nearest_y := clampf(player.y, y0, minf(WORLD_BOTTOM, y0 + FOG_CELL_SIZE))
-			var dx := player.x - nearest_x
-			var dy := player.y - nearest_y
-			if dx * dx + dy * dy <= radius_squared:
-				fog_revealed[id] = 1
-				changed = true
+			var world_x := (float(col) + 0.5) * FOG_PIXEL_WORLD
+			var distance := Vector2(world_x, world_y).distance_to(player)
+			if distance >= outer_radius:
+				continue
+			var reveal_amount := 1.0 - smooth_curve(clampf((distance - inner_radius) / maxf(1.0, outer_radius - inner_radius), 0.0, 1.0))
+			var reveal_byte := int(round(reveal_amount * 255.0))
+			if reveal_byte <= int(fog_revealed[id]):
+				continue
+			fog_revealed[id] = reveal_byte
+			var remaining := float(fog_base_alpha[id]) * (1.0 - float(reveal_byte) / 255.0)
+			fog_image.set_pixel(col, row, Color(0.68, 0.77, 0.84, remaining / 255.0))
+			changed = true
+	if changed:
+		fog_texture.update(fog_image)
 	return changed
 
 
-func fog_ribbon_path(col: int, row: int, layer: int) -> PackedVector2Array:
-	var x0 := float(col) * FOG_CELL_SIZE - 2.0
-	var x1 := minf(WORLD_W, float(col + 1) * FOG_CELL_SIZE) + 2.0
-	var y0 := float(row) * FOG_CELL_SIZE
-	var y1 := minf(WORLD_BOTTOM, float(row + 1) * FOG_CELL_SIZE)
-	var path := PackedVector2Array()
-	if x1 <= x0 or y1 <= y0:
-		return path
-	for i in range(13):
-		var t := float(i) / 12.0
-		var x := lerpf(x0, x1, t)
-		var ground_y := maxf(y0, surface_y(clampf(x, 0.0, WORLD_W)))
-		if y1 <= ground_y + 26.0:
-			return PackedVector2Array()
-		var lane := 0.22 if layer == 0 else (0.52 if layer == 1 else 0.82)
-		var center := y0 + FOG_CELL_SIZE * lane
-		center += sin(x * 0.014 + float(row) * 1.73 + float(layer) * 2.41) * 8.0
-		center += sin(x * 0.031 - float(row) * 0.91 + float(layer) * 1.17) * 3.5
-		center = clampf(center, ground_y + 16.0, y1 - 12.0)
-		path.append(Vector2(x, center))
-	return path
-
-
 func draw_fog_of_war() -> void:
-	if fog_revealed.size() != FOG_COLS * FOG_ROWS:
+	if fog_texture == null:
 		return
-	var first_col := clampi(int(floor(camera.x / FOG_CELL_SIZE)) - 1, 0, FOG_COLS - 1)
-	var last_col := clampi(int(floor((camera.x + VIEW.x) / FOG_CELL_SIZE)) + 1, 0, FOG_COLS - 1)
-	var first_row := clampi(int(floor(camera.y / FOG_CELL_SIZE)) - 1, 0, FOG_ROWS - 1)
-	var last_row := clampi(int(floor((camera.y + VIEW.y) / FOG_CELL_SIZE)) + 1, 0, FOG_ROWS - 1)
-	for row in range(first_row, last_row + 1):
-		for col in range(first_col, last_col + 1):
-			if fog_revealed[fog_cell_id(col, row)] != 0:
-				continue
-			var upper_sheet := fog_ribbon_path(col, row, 0)
-			if upper_sheet.size() >= 2:
-				draw_polyline(upper_sheet, Color(0.70, 0.79, 0.85, 0.15), 42.0, true)
-				draw_polyline(upper_sheet, Color(0.91, 0.95, 0.97, 0.13), 17.0, true)
-			var middle_sheet := fog_ribbon_path(col, row, 1)
-			if middle_sheet.size() >= 2:
-				draw_polyline(middle_sheet, Color(0.75, 0.83, 0.88, 0.12), 34.0, true)
-				if (col + row) % 2 == 0:
-					draw_polyline(middle_sheet, Color(0.92, 0.96, 0.98, 0.10), 8.0, true)
-			if (col + row) % 3 == 0:
-				var lower_sheet := fog_ribbon_path(col, row, 2)
-				if lower_sheet.size() >= 2:
-					draw_polyline(lower_sheet, Color(0.67, 0.77, 0.83, 0.09), 26.0, true)
+	draw_texture_rect(fog_texture, Rect2(0.0, 0.0, WORLD_W, WORLD_BOTTOM), false, Color.WHITE)
 
 
 func save_fog_discovery() -> void:
@@ -1903,9 +1979,10 @@ func draw_anomalies() -> void:
 func draw_player() -> void:
 	# Feet are anchored to the collision body. Only limbs and the torso animate; the
 	# character never bobs upward or casts a detached oval shadow.
-	var stride := sin(walk_phase) * 3.0 * walk_weight
-	var lift := maxf(0.0, cos(walk_phase)) * 1.5 * walk_weight
-	var breath := sin(anim * 1.7) * 0.18
+	var stride := sin(walk_phase) * 3.8 * walk_weight
+	var lift := maxf(0.0, cos(walk_phase)) * 2.1 * walk_weight
+	var breath := sin(anim * 1.35) * 0.12
+	var body_sway := sin(walk_phase * 2.0) * 0.35 * walk_weight
 	var facing_dir := 1.0 if facing >= 0.0 else -1.0
 	var in_air_pose := not grounded and absf(velocity.y) > 35.0
 	if in_air_pose:
@@ -1913,10 +1990,11 @@ func draw_player() -> void:
 		lift = 0.0
 	if move_target != NO_TARGET:
 		draw_arc(Vector2(move_target, surface_y(move_target) - 6.0), 6.0, 0.0, TAU, 20, Color("#e2ca91"), 1.0)
-	var torso_offset := Vector2(0.0, breath)
+	var torso_offset := Vector2(body_sway, breath)
 	var hip := player + Vector2(0.0, 1.0) + torso_offset
-	var back_knee := hip + Vector2(-3.0 - stride * 0.45, 7.0 - lift * 0.4)
-	var front_knee := hip + Vector2(3.0 + stride * 0.45, 7.0 - lift)
+	var knee_bend := absf(sin(walk_phase)) * 1.1 * walk_weight
+	var back_knee := hip + Vector2(-3.0 - stride * 0.45, 7.0 - lift * 0.4 - knee_bend)
+	var front_knee := hip + Vector2(3.0 + stride * 0.45, 7.0 - lift - knee_bend * 0.35)
 	var back_foot := player + Vector2(-5.0 - stride, 16.0)
 	var front_foot := player + Vector2(5.0 + stride, 16.0 - lift)
 	if in_air_pose:
@@ -1995,9 +2073,9 @@ func draw_player() -> void:
 
 func draw_ui_text(position: Vector2, value: String, font_size: int, width: float = -1.0, alignment: int = HORIZONTAL_ALIGNMENT_LEFT, color: Color = Color.WHITE) -> void:
 	var font := ThemeDB.fallback_font
-	var outline_size := 2 if font_size >= 12 else 1
-	draw_string_outline(font, position, value, alignment, width, font_size, outline_size, Color("#24364c", 0.96))
-	draw_string(font, position, value, alignment, width, font_size, color)
+	var outline_size := 3 if font_size >= 12 else 2
+	draw_string_outline(font, position, value, alignment, width, font_size, outline_size, Color("#050609", 1.0))
+	draw_string(font, position, value, alignment, width, font_size, Color.WHITE)
 
 
 func draw_hud() -> void:
@@ -2006,7 +2084,7 @@ func draw_hud() -> void:
 	var soft_white := Color("#f3f6fa")
 	var muted_white := Color("#dce5ed")
 	# No filled HUD slabs: the game world remains visible behind every label.
-	draw_line(Vector2(22, 79), Vector2(VIEW.x - 22, 79), alpha(edge, 0.55), 1.0)
+
 	# Brand mark.
 	draw_colored_polygon(PackedVector2Array([Vector2(28, 17), Vector2(38, 11), Vector2(48, 17), Vector2(48, 31), Vector2(38, 37), Vector2(28, 31)]), Color("#395b57"))
 	draw_line(Vector2(32, 24), Vector2(38, 15), Color("#d3bd85"), 1.3)
@@ -2032,7 +2110,7 @@ func draw_hud() -> void:
 	button_draw(Rect2(1010, 12, 130, 56), "НОВАЯ ДОЛИНА", Color("#b8c8d7"))
 	button_draw(Rect2(1150, 12, 120, 56), "ЭКРАН  F11", Color("#b8c8d7"))
 	# Compact expedition footer with no opaque panel.
-	draw_line(Vector2(22, 638), Vector2(VIEW.x - 22, 638), alpha(edge, 0.55), 1.0)
+
 	var contract_text := "ЗАДАНИЕ  /  СДАТЬ %d ЕД. %s  ·  НАГРАДА %d" % [
 		contract_goal, "РУДЫ" if contract_type == "ore" else "НЕФТИ", contract_reward
 	]
@@ -2334,6 +2412,24 @@ func load_game() -> bool:
 	var saved_fog: PackedByteArray = cfg.get_value("world", "revealed_fog_cells", PackedByteArray())
 	if saved_fog.size() == FOG_COLS * FOG_ROWS:
 		fog_revealed = saved_fog.duplicate()
+	elif saved_fog.size() == 86 * 38:
+		# Migrate former coarse 96px discoveries into soft circular patches.
+		for old_row in range(38):
+			for old_col in range(86):
+				if saved_fog[old_row * 86 + old_col] == 0:
+					continue
+				var center := Vector2((float(old_col) + 0.5) * 96.0, (float(old_row) + 0.5) * 96.0)
+				var min_x := clampi(int(floor((center.x - 70.0) / FOG_PIXEL_WORLD)), 0, FOG_COLS - 1)
+				var max_x := clampi(int(ceil((center.x + 70.0) / FOG_PIXEL_WORLD)), 0, FOG_COLS - 1)
+				var min_y := clampi(int(floor((center.y - 70.0) / FOG_PIXEL_WORLD)), 0, FOG_ROWS - 1)
+				var max_y := clampi(int(ceil((center.y + 70.0) / FOG_PIXEL_WORLD)), 0, FOG_ROWS - 1)
+				for fy in range(min_y, max_y + 1):
+					for fx in range(min_x, max_x + 1):
+						var sample := Vector2((float(fx) + 0.5) * FOG_PIXEL_WORLD, (float(fy) + 0.5) * FOG_PIXEL_WORLD)
+						var d := sample.distance_to(center)
+						if d < 70.0:
+							fog_revealed[fog_cell_id(fx, fy)] = int(round(255.0 * (1.0 - smooth_curve(d / 70.0))))
+		restore_fog_texture()
 	if legacy_format:
 		# Older saves removed vertices and their incident faces. Rebuild the old
 		# excavation as grey, passable faces while keeping the new mesh intact.
