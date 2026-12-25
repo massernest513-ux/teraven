@@ -378,7 +378,7 @@ func _process(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 7.0 * delta)
 	_physics(delta)
-	update_character_facing(velocity.x)
+	update_character_facing(velocity.x if grounded else 0.0)
 	var moving := grounded and absf(velocity.x) > 8.0 and absf(velocity.y) < 18.0
 	walk_weight = move_toward(walk_weight, 1.0 if moving else 0.0, delta * 4.2)
 	if moving:
@@ -1467,10 +1467,10 @@ func draw_world() -> void:
 	draw_ridges()
 	draw_underground_backdrop()
 	draw_terrain()
+	draw_fog_of_war()
 	draw_cave_lantern()
 	draw_towns()
 	draw_surface()
-	draw_fog_of_war()
 	draw_anomalies()
 	draw_player()
 	var night_overlay := (1.0 - daylight_strength()) * 0.28
