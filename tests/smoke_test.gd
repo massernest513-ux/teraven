@@ -62,7 +62,7 @@ func _run() -> void:
 				quit(1)
 				return
 	var font: Font = ThemeDB.fallback_font
-	if not _check(font.get_string_size("BETA 1.3.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
+	if not _check(font.get_string_size("BETA 1.3.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= 220.0, "version label is clipped"):
 		quit(1)
 		return
 	if not _check(font.get_string_size("НОВАЯ ЭКСПЕДИЦИЯ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= 377.0, "title button text is clipped"):
@@ -413,23 +413,57 @@ func _run() -> void:
 		quit(1)
 		return
 
-	# Fog-of-war should uncover nearby earth permanently and keep it across saves.
+	# Cloud-bank fog is one continuous underground texture, revealed with a
+	# soft warped boundary and stored permanently in the save.
 	game.player = Vector2(game.WORLD_W * 0.5, game.surface_y(game.WORLD_W * 0.5) + 240.0)
+	if not _check(game.fog_texture != null and game.fog_image != null, "continuous cave fog texture did not initialize"):
+		quit(1)
+		return
+	if not _check(game.fog_revealed.size() == game.FOG_COLS * game.FOG_ROWS and game.FOG_PIXEL_WORLD <= 8.0, "fog reveal mask is too coarse and will show cell blocks"):
+		quit(1)
+		return
 	game.fog_revealed.fill(0)
-	var fog_col := clampi(int(floor(game.player.x / game.FOG_CELL_SIZE)), 0, game.FOG_COLS - 1)
-	var fog_row := clampi(int(floor(game.player.y / game.FOG_CELL_SIZE)), 0, game.FOG_ROWS - 1)
+	var fog_col := clampi(int(floor(game.player.x / game.FOG_PIXEL_WORLD)), 0, game.FOG_COLS - 1)
+	var fog_row := clampi(int(floor(game.player.y / game.FOG_PIXEL_WORLD)), 0, game.FOG_ROWS - 1)
 	var nearby_fog_id: int = game.fog_cell_id(fog_col, fog_row)
+	if not _check(game.fog_base_alpha[nearby_fog_id] > 140, "unexplored underground has insufficient fog density"):
+		quit(1)
+		return
 	if not _check(game.update_fog_reveal(), "nearby fog did not uncover when explorer approached"):
 		quit(1)
 		return
-	if not _check(game.fog_revealed[nearby_fog_id] == 1, "nearby fog cell was not permanently marked as explored"):
+	if not _check(game.fog_revealed[nearby_fog_id] > 200, "nearby fog texels were not smoothly revealed"):
 		quit(1)
 		return
 	var distant_fog_id: int = game.fog_cell_id(0, 0)
 	if not _check(game.fog_revealed[distant_fog_id] == 0, "fog was removed outside the explorer's discovery radius"):
 		quit(1)
 		return
-	if not _check(game.fog_ribbon_path(fog_col, fog_row, 0).size() >= 8, "fog veil was not generated as an irregular flowing ribbon"):
+	var edge_col := clampi(int(floor((game.player.x + game.FOG_REVEAL_RADIUS) / game.FOG_PIXEL_WORLD)), 0, game.FOG_COLS - 1)
+	var edge_fog_id: int = game.fog_cell_id(edge_col, fog_row)
+	if not _check(game.fog_revealed[edge_fog_id] > 0 and game.fog_revealed[edge_fog_id] < 255, "fog reveal has no soft feathered edge"):
+		quit(1)
+		return
+	if not _check(game.surface_step_is_walkable(0.0, 8.0) and game.MAX_SURFACE_GRADE == 0.95, "the 95 percent uphill grade limit is not active"):
+		quit(1)
+		return
+	var old_surface := game.surface
+	game.surface = PackedVector2Array([Vector2(0, 200), Vector2(8, 192), Vector2(16, 182)])
+	if not _check(game.surface_step_is_walkable(0.0, 8.0) and not game.surface_step_is_walkable(8.0, 16.0), "uphill solver did not enforce the 95 percent maximum grade"):
+		game.surface = old_surface
+		quit(1)
+		return
+	game.surface = old_surface
+	if not _check(is_equal_approx(game.SPEED, 220.0 / 1.5) and is_equal_approx(game.JUMP, 430.0 / sqrt(2.0), 0.02), "movement speed or jump height was not reduced by the requested amount"):
+		quit(1)
+		return
+	game.aim_direction = Vector2.LEFT
+	game.update_character_facing(120.0)
+	if not _check(game.facing > 0.0, "explorer did not turn into the direction of travel while moving"):
+		quit(1)
+		return
+	game.update_character_facing(0.0)
+	if not _check(game.facing < 0.0, "explorer did not return to mouse aim after stopping"):
 		quit(1)
 		return
 
@@ -441,7 +475,7 @@ func _run() -> void:
 	if not _check(game.point_alive[target] != 0 and game.faces[persistent_face]["mined"], "mined face state or mesh topology was not restored"):
 		quit(1)
 		return
-	if not _check(game.fog_revealed[nearby_fog_id] == 1, "discovered fog cell was not restored from the save"):
+	if not _check(game.fog_revealed[nearby_fog_id] > 200, "discovered fog area was not restored from the save"):
 		quit(1)
 		return
 	if not _check(game.fog_revealed[distant_fog_id] == 0, "unexplored fog was incorrectly cleared by save/load"):
