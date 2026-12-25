@@ -331,6 +331,28 @@ func _run() -> void:
 	if not _check(game.tree_is_grounded(anchored_tree), "tree root anchor was not initialized"):
 		quit(1)
 		return
+	# Test depenetration while the incident soil faces are still solid.
+	var embedded_player := Vector2.ZERO
+	var found_overlap := false
+	for face_id in affected:
+		var face_center: Vector2 = game.faces[face_id]["center"]
+		for offset_y in [0.0, 4.0, 8.0, 12.0, 16.0]:
+			var sample_player := face_center + Vector2(0.0, offset_y)
+			if game.body_solid(sample_player):
+				embedded_player = sample_player
+				found_overlap = true
+				break
+		if found_overlap:
+			break
+	if not _check(found_overlap, "could not find a solid wall sample for the ejection test"):
+		quit(1)
+		return
+	game.player = embedded_player
+	game.velocity = Vector2(90.0, -180.0)
+	game.grounded = false
+	if not _check(game.resolve_body_overlap() and not game.body_solid(game.player), "explorer remained embedded in terrain after wall ejection"):
+		quit(1)
+		return
 	game.player = game.points[target]
 	game.mine_point(target)
 	if not _check(game.point_alive[target] != 0, "mining deleted a mesh vertex instead of recoloring its faces"):
