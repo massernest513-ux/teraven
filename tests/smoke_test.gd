@@ -491,7 +491,9 @@ func _run() -> void:
 
 	# Mouse clicks outside interaction range must not start an automatic walk.
 	game.screen = "game"
-	var still_x: float = game.player.x
+	var still_x: float = game.points[target].x
+	game.player = Vector2(still_x, game.surface_y(still_x) - float(game.PLAYER_H - 1))
+	game.grounded = true
 	game.move_target = still_x + 180.0
 	game.velocity = Vector2.ZERO
 	game._process(0.02)
