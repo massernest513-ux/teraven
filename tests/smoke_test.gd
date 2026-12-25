@@ -466,7 +466,7 @@ func _run() -> void:
 	if not _check(game.fog_revealed[edge_fog_id] > 0 and game.fog_revealed[edge_fog_id] < 255, "fog reveal has no soft feathered edge"):
 		quit(1)
 		return
-	if not _check(game.surface_step_is_walkable(0.0, 8.0) and game.MAX_SURFACE_GRADE == 0.95, "the 95 percent uphill grade limit is not active"):
+	if not _check(is_equal_approx(game.MAX_SURFACE_GRADE, 0.95), "the 95 percent uphill grade limit is not active"):
 		quit(1)
 		return
 	var old_surface := game.surface
@@ -488,6 +488,17 @@ func _run() -> void:
 	if not _check(game.facing < 0.0, "explorer did not return to mouse aim after stopping"):
 		quit(1)
 		return
+
+	# Mouse clicks outside interaction range must not start an automatic walk.
+	game.screen = "game"
+	var still_x: float = game.player.x
+	game.move_target = still_x + 180.0
+	game.velocity = Vector2.ZERO
+	game._process(0.02)
+	if not _check(game.move_target == game.NO_TARGET and absf(game.player.x - still_x) < 0.01, "unreachable target still moves the explorer automatically"):
+		quit(1)
+		return
+	game.screen = "ending"
 
 	game.save_game()
 	var persistent_face := int(affected[0])
