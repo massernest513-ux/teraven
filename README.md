@@ -1,4 +1,4 @@
-# TERAVEN beta 1.3.2
+# TERAVEN beta 1.3.3
 
 
 ## Project note
@@ -36,7 +36,7 @@ TERAVEN is a procedural 2D side-view exploration and excavation game. The world 
 | A / D or arrows | Walk |
 | Space | Jump |
 | Left mouse or E | Mine a layer in the direction the character is facing / aiming |
-| Right mouse | Walk along the surface |
+| Right mouse | No automatic movement (use A / D) |
 | F | Scan an exposed anomaly |
 | T | Trade at a settlement |
 | U | Upgrade the drill |
@@ -50,12 +50,12 @@ The game starts fullscreen. In windowed mode the canvas scales with the window w
 
 ## Validation
 
-The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, RGBA alpha output and preserved sprite pixels, grass patches and chunk-mesh coverage, verifies persistent tree roots, the non-circular exploratory fog veil and permanent fog discovery across save/load, and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
+The Windows workflow imports the project, validates the dense random point cloud and face materials, checks blue and black atlas chroma removal, RGBA alpha output and preserved sprite pixels, continuous fog density, smooth permanent reveal and save restoration, 95% slope limit, wall depenetration, slower movement and jump, no click-to-move and travel-facing animation, grass patches and chunk-mesh coverage, verifies persistent tree roots, the non-circular exploratory fog veil and permanent fog discovery across save/load, and smooth ten-minute day/night transitions, exercises slope walking without jumping, tests that excavation retains mesh vertices and links while making mined faces passable, renders a cave view, verifies tree-root support, resource extraction, anomaly discovery, current-format saves and beta 1.1.3 save migration, launches the game, and exports the Windows executable.
 
 
 ## Versioning
 
-Current version: **beta 1.3.2**
+Current version: **beta 1.3.3**
 
 - The first number counts global changes.
 - The second number counts small changes.
@@ -63,6 +63,17 @@ Current version: **beta 1.3.2**
 
 The version is displayed in the main menu and the in-game HUD, and is embedded in the Windows executable metadata.
 
+
+## beta 1.3.3
+
+- Replaced sparse cave fog ribbons with a dense, continuous, multi-octave cloud-bank texture spanning the underground. The texture has an 8-world-pixel reveal mask, warped organic edges, a broad feathered visibility radius and permanent per-pixel discovery stored in saves. Existing coarse fog discoveries are migrated into soft patches.
+- Limited uphill surface traversal to a 95% grade; sharper slopes stop horizontal movement instead of requiring a jump into the wall.
+- Reduced horizontal speed by 1.5 and tuned jump impulse to halve jump height while retaining the existing gravity.
+- Added a body-depenetration pass so a diagonal jump into a wall pushes the explorer back into free space.
+- Disabled automatic walking toward out-of-reach mining targets and town clicks; right-click no longer starts click-to-move.
+- During a walking stride the explorer faces the direction of travel; when stopped the body returns to following the mouse aim. Adjusted gait cadence, knee bend and torso sway.
+- Removed filled HUD bands, made interface labels white with a black outline and left only transparent button outlines.
+- Updated version metadata and Windows release to beta 1.3.3.
 
 ## beta 1.3.2
 
