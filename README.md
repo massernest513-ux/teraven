@@ -66,7 +66,7 @@ The version is displayed in the main menu and the in-game HUD, and is embedded i
 
 ## beta 1.3.3
 
-**Release verification:** Godot import, dense-world tests, fog reveal/save migration, 95% slope, wall ejection, click-to-move removal, movement tuning, travel-facing animation, game-scene launch and Windows x64 export are run by the repository workflow for this tag.
+**Release verification:** Godot import, dense-world tests, fog reveal/save migration, 95% slope, wall ejection, click-to-move removal on supported ground, movement tuning, travel-facing animation, game-scene launch and Windows x64 export are run by the repository workflow for this tag.
 
 - Replaced sparse cave fog ribbons with a dense, continuous, multi-octave cloud-bank texture spanning the underground. The texture has an 8-world-pixel reveal mask, warped organic edges, a broad feathered visibility radius and permanent per-pixel discovery stored in saves. Existing coarse fog discoveries are migrated into soft patches.
 - Limited uphill surface traversal to a 95% grade; sharper slopes stop horizontal movement instead of requiring a jump into the wall.
