@@ -1831,6 +1831,12 @@ func update_fog_reveal() -> bool:
 				continue
 			var world_x := (float(col) + 0.5) * FOG_PIXEL_WORLD
 			var distance := Vector2(world_x, world_y).distance_to(player)
+			# Warp the reveal edge with slow world-scale contours, so it is not
+			# a mathematically perfect circle around the explorer.
+			var edge_warp := sin(world_x * 0.018 + float(seed_value % 997) * 0.01) * 17.0
+			edge_warp += cos(world_y * 0.021 - float(seed_value % 619) * 0.013) * 13.0
+			edge_warp += sin((world_x + world_y) * 0.010) * 9.0
+			distance += edge_warp
 			if distance >= outer_radius:
 				continue
 			var reveal_amount := 1.0 - smooth_curve(clampf((distance - inner_radius) / maxf(1.0, outer_radius - inner_radius), 0.0, 1.0))
