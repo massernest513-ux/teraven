@@ -69,16 +69,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish TERAVEN beta 1.3.2 on release commit
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.3.2')
+      - name: Publish TERAVEN beta 1.3.3 on release commit
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish TERAVEN beta 1.3.3')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: beta-1.3.2
-          name: TERAVEN beta 1.3.2
+          tag_name: beta-1.3.3
+          name: TERAVEN beta 1.3.3
           body: |
-            **TERAVEN beta 1.3.2**
+            **TERAVEN beta 1.3.3**
 
-            Fixes the sprite atlas alpha channel by converting the RGB source to RGBA before matte removal, so sprite backgrounds become truly transparent rather than opaque black rectangles. Adds edge-color bleed to prevent dark fringes. Removes filled HUD panels and opaque button fills; interface text is white with a dark blue-grey outline, and compact controls remain transparent. Version format:
+            Replaces sparse cave ribbons with continuous, dense noise-warped underground cloud fog, with a soft per-pixel discovery edge that permanently saves explored regions. Caps walkable uphill terrain at a 95% grade, reduces movement speed by 1.5 and jump height by half, adds wall depenetration for diagonal jumps, disables automatic walking to unreachable targets, and makes the explorer face the travel direction while walking. Removes filled HUD bands and uses white text with a black outline over the world. Version format:
             - First number: global changes.
             - Second number: small changes.
             - Third number: fixes to small changes.
