@@ -1141,8 +1141,8 @@ func mine_point(point_id: int) -> void:
 	var reach := 104.0 + float(drill_level - 1) * 16.0
 	if player.distance_to(points[point_id]) > reach:
 		selected_point = point_id
-		move_target = clampf(points[point_id].x, 30.0, WORLD_W - 30.0)
-		notice = "Подойди ближе к отмеченному участку."
+		move_target = NO_TARGET
+		notice = "Участок вне досягаемости · подойди к нему вручную."
 		return
 	var affected: Array = []
 	var required := 1
@@ -2221,7 +2221,7 @@ func draw_help() -> void:
 		["F", "Исследовать открытую аномалию"],
 		["T / U", "Торговля / улучшение бура"],
 		["C", "Поговорить с жителем"],
-		["Правая кнопка мыши", "Идти вдоль поверхности"],
+		["Правая кнопка мыши", "Автоматическое движение отключено"],
 		["F11 / Alt+Enter", "Полноэкранный режим / окно"],
 		["F5 / F1 / ESC", "Сохранить / новая долина / пауза"]
 	]
